@@ -1,0 +1,45 @@
+name: fp-lecture
+version: 0.1.0.0
+license: BSD-3-Clause
+
+extra-source-files:
+  - data/seed-v1.json
+
+dependencies:
+  - base >= 4.14 && < 5
+  - aeson
+  - bytestring
+  - mtl
+  - sqlite-simple
+  - servant
+  - servant-server
+  - text
+  - time
+  - uuid
+  - wai
+  - warp
+
+ghc-options:
+  - -Wall
+
+library:
+  source-dirs: src
+  language: GHC2021
+
+executables:
+  fp-lecture:
+    main: Main.hs
+    source-dirs: app
+    language: GHC2021
+    dependencies:
+      - fp-lecture
+
+tests:
+  fp-lecture-test:
+    main: Main.hs
+    source-dirs: test
+    language: GHC2021
+    dependencies:
+      - QuickCheck
+      - fp-lecture
+      - hspec
