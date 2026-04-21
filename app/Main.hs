@@ -1,13 +1,13 @@
 module Main where
 
 import Data.UUID.V4 (nextRandom)
-import Lecture.Task.API (server, taskApi)
+import Lecture.Task.API (server)
 import Lecture.Task.App (Env (..), runAppM)
 import Lecture.Task.Persistence (buildTaskRepository, initializeDatabase)
 import Network.Wai.Handler.Warp (run)
-import Servant (hoistServer, serve)
 import Data.Time.Clock (getCurrentTime)
 import Database.SQLite.Simple (open)
+import Servant.Server.Generic (genericServeT)
 
 main :: IO ()
 main = do
@@ -21,4 +21,4 @@ main = do
         }
 
   putStrLn "Task service listening on http://localhost:8080"
-  run 8080 (serve taskApi (hoistServer taskApi (runAppM env) server))
+  run 8080 (genericServeT (runAppM env) server)

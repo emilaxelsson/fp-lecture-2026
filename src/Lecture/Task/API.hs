@@ -1,11 +1,12 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Lecture.Task.API
   ( CreateTaskRequest (..)
-  , TaskAPI
+  , TaskAPI (..)
   , TaskResponse (..)
   , TaskStateDto (..)
   , UpdateTaskStateRequest (..)
@@ -30,17 +31,21 @@ import Data.Aeson
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Time.Clock (UTCTime)
+import GHC.Generics (Generic)
 import Lecture.Task.App
 import Lecture.Task.Domain
 import Servant
+import Servant.Server.Generic (AsServerT)
 
-type TaskAPI =
-       "tasks" :> Get '[JSON] [TaskResponse]
-  :<|> "tasks" :> Capture "taskId" Text :> Get '[JSON] TaskResponse
-  :<|> "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
-  :<|> "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
+data TaskAPI mode = TaskAPI
+  { listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
+  , getTaskRoute :: mode :- "tasks" :> Capture "taskId" Text :> Get '[JSON] TaskResponse
+  , createTaskRoute :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
+  , updateTaskStateRoute :: mode :- "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
+  }
+  deriving stock (Generic)
 
-taskApi :: Proxy TaskAPI
+taskApi :: Proxy (ToServantApi TaskAPI)
 taskApi = Proxy
 
 data CreateTaskRequest = CreateTaskRequest
@@ -117,12 +122,14 @@ instance FromJSON TaskStateDto where
       "done" -> pure TaskDone
       _ -> fail ("Unknown task state: " <> Text.unpack rawState)
 
-server :: ServerT TaskAPI AppM
+server :: TaskAPI (AsServerT AppM)
 server =
-  listTasksHandler
-    :<|> getTaskHandler
-    :<|> createTaskHandler
-    :<|> updateTaskStateHandler
+  TaskAPI
+    { listTasksRoute = listTasksHandler
+    , getTaskRoute = getTaskHandler
+    , createTaskRoute = createTaskHandler
+    , updateTaskStateRoute = updateTaskStateHandler
+    }
 
 listTasksHandler :: AppM [TaskResponse]
 listTasksHandler = do
