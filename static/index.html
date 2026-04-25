@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Task Service Demo</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f4efe6;
+        --panel: #fffaf2;
+        --panel-strong: #fffdf8;
+        --ink: #1f1a17;
+        --muted: #72665d;
+        --accent: #1f6f5f;
+        --accent-strong: #154c41;
+        --line: #dccfbd;
+        --todo: #d7a74d;
+        --progress: #2e7fa0;
+        --done: #2f8f5b;
+        --shadow: 0 20px 50px rgba(61, 41, 21, 0.12);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top left, rgba(31, 111, 95, 0.14), transparent 32%),
+          radial-gradient(circle at right, rgba(215, 167, 77, 0.16), transparent 30%),
+          linear-gradient(180deg, #f8f2e8 0%, var(--bg) 100%);
+        min-height: 100vh;
+      }
+
+      .shell {
+        width: min(1280px, calc(100% - 24px));
+        margin: 0 auto;
+        padding: 18px 0 28px;
+      }
+
+      .hero {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 1.45fr 1fr;
+        align-items: start;
+        margin-bottom: 14px;
+      }
+
+      .hero-card,
+      .panel {
+        background: rgba(255, 250, 242, 0.9);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(8px);
+      }
+
+      .hero-card {
+        padding: 18px 20px;
+      }
+
+      .eyebrow {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--accent-strong);
+        margin: 0 0 8px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.8rem, 3vw, 3rem);
+        line-height: 0.95;
+      }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .stat {
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel-strong);
+      }
+
+      .stat-label {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+      }
+
+      .stat-value {
+        display: block;
+        margin-top: 4px;
+        font-size: 1.45rem;
+      }
+
+      .panel {
+        padding: 16px;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 1rem;
+      }
+
+      form {
+        display: grid;
+        gap: 10px;
+      }
+
+      .form-grid {
+        display: grid;
+        grid-template-columns: 1.1fr 1.4fr auto;
+        gap: 10px;
+        align-items: end;
+      }
+
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+
+      input,
+      textarea,
+      select,
+      button {
+        font: inherit;
+      }
+
+      input,
+      textarea,
+      select {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fffefa;
+        color: var(--ink);
+        padding: 10px 12px;
+      }
+
+      textarea {
+        min-height: 54px;
+        max-height: 88px;
+        resize: vertical;
+      }
+
+      button {
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 14px;
+        cursor: pointer;
+        background: var(--accent);
+        color: white;
+        transition: transform 120ms ease, background 120ms ease;
+      }
+
+      .form-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      button:hover {
+        background: var(--accent-strong);
+        transform: translateY(-1px);
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+        transform: none;
+      }
+
+      .layout {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .message {
+        min-height: 1.1em;
+        color: var(--muted);
+        font-size: 0.84rem;
+        margin: 4px 0 0;
+      }
+
+      .task-grid {
+        display: grid;
+        gap: 6px;
+      }
+
+      .task-list-head,
+      .task-row {
+        display: grid;
+        grid-template-columns: minmax(0, 2.1fr) minmax(0, 2.4fr) 140px 180px;
+        gap: 12px;
+        align-items: center;
+      }
+
+      .task-list-head {
+        padding: 0 12px 6px;
+        color: var(--muted);
+        font-size: 0.72rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .task-row {
+        background: rgba(255, 253, 248, 0.92);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 10px 12px;
+        box-shadow: 0 8px 18px rgba(61, 41, 21, 0.06);
+      }
+
+      .task-main {
+        min-width: 0;
+      }
+
+      .task-title {
+        margin: 0;
+        font-size: 0.95rem;
+        line-height: 1.15;
+      }
+
+      .task-id {
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 0.74rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px 9px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: white;
+      }
+
+      .task-state-cell {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+      }
+
+      .chip.todo { background: var(--todo); }
+      .chip.in-progress { background: var(--progress); }
+      .chip.done { background: var(--done); }
+
+      .task-notes {
+        margin: 0;
+        color: var(--muted);
+        line-height: 1.35;
+        font-size: 0.82rem;
+        white-space: pre-wrap;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .task-controls {
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .task-date {
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
+      .task-controls label {
+        font-size: 0.74rem;
+      }
+
+      .task-controls select {
+        min-width: 132px;
+        padding: 8px 10px;
+      }
+
+      .empty {
+        padding: 18px;
+        border: 1px dashed var(--line);
+        border-radius: 16px;
+        color: var(--muted);
+        text-align: center;
+        background: rgba(255, 255, 255, 0.4);
+      }
+
+      @media (max-width: 860px) {
+        .hero,
+        .layout {
+          grid-template-columns: 1fr;
+        }
+
+        .form-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .stats {
+          grid-template-columns: 1fr 1fr 1fr;
+        }
+      }
+
+      @media (max-width: 580px) {
+        .shell {
+          width: min(100% - 20px, 1080px);
+          padding-top: 14px;
+        }
+
+        .hero-card,
+        .panel,
+        .task-row {
+          border-radius: 16px;
+        }
+
+        .stats {
+          grid-template-columns: 1fr;
+        }
+
+        .toolbar {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .task-list-head {
+          display: none;
+        }
+
+        .task-row {
+          grid-template-columns: 1fr;
+        }
+
+        .task-controls {
+          justify-content: stretch;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <section class="hero">
+        <article class="hero-card">
+          <p class="eyebrow">Task manager demo</p>
+          <h1>Fancy tasks app</h1>
+          <div class="stats">
+            <div class="stat">
+              <span class="stat-label">Total</span>
+              <strong class="stat-value" id="stat-total">0</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">In Progress</span>
+              <strong class="stat-value" id="stat-progress">0</strong>
+            </div>
+            <div class="stat">
+              <span class="stat-label">Done</span>
+              <strong class="stat-value" id="stat-done">0</strong>
+            </div>
+          </div>
+        </article>
+
+        <aside class="panel">
+          <h2>Create a task</h2>
+          <form id="create-form">
+            <div class="form-grid">
+              <label>
+                Title
+                <input id="title" name="title" required maxlength="120" placeholder="Prepare lecture demo">
+              </label>
+              <label>
+                Notes
+                <textarea id="notes" name="notes" placeholder="Optional context for the task"></textarea>
+              </label>
+              <div class="form-actions">
+                <button id="submit-button" type="submit">Add task</button>
+              </div>
+            </div>
+          </form>
+          <p class="message" id="form-message"></p>
+        </aside>
+      </section>
+
+      <section class="layout">
+        <section>
+          <div class="toolbar">
+            <h2>Current tasks</h2>
+            <button id="refresh-button" type="button">Refresh</button>
+          </div>
+          <p class="message" id="list-message"></p>
+          <div class="task-grid" id="task-list"></div>
+        </section>
+      </section>
+    </div>
+
+    <script>
+      const stateOptions = [
+        { value: 'todo', label: 'Todo' },
+        { value: 'in-progress', label: 'In Progress' },
+        { value: 'done', label: 'Done' }
+      ];
+
+      const taskList = document.getElementById('task-list');
+      const createForm = document.getElementById('create-form');
+      const submitButton = document.getElementById('submit-button');
+      const refreshButton = document.getElementById('refresh-button');
+      const formMessage = document.getElementById('form-message');
+      const listMessage = document.getElementById('list-message');
+
+      function setMessage(node, text, isError = false) {
+        node.textContent = text;
+        node.style.color = isError ? '#9c2f2f' : '';
+      }
+
+      function formatDate(isoDate) {
+        return new Date(isoDate).toLocaleString();
+      }
+
+      function updateStats(tasks) {
+        document.getElementById('stat-total').textContent = String(tasks.length);
+        document.getElementById('stat-progress').textContent = String(tasks.filter(task => task.state === 'in-progress').length);
+        document.getElementById('stat-done').textContent = String(tasks.filter(task => task.state === 'done').length);
+      }
+
+      function renderTasks(tasks) {
+        updateStats(tasks);
+
+        if (tasks.length === 0) {
+          taskList.innerHTML = '<div class="empty">No tasks yet. Create one to exercise the Servant API.</div>';
+          return;
+        }
+
+        taskList.innerHTML = `
+          <div class="task-list-head">
+            <span>Task</span>
+            <span>Notes</span>
+            <span>Status</span>
+            <span>Update</span>
+          </div>
+        `;
+
+        tasks.forEach(task => {
+          const card = document.createElement('article');
+          card.className = 'task-row';
+
+          const options = stateOptions.map(option => {
+            const selected = option.value === task.state ? ' selected' : '';
+            return `<option value="${option.value}"${selected}>${option.label}</option>`;
+          }).join('');
+
+          card.innerHTML = `
+            <div class="task-main">
+              <div>
+                <h3 class="task-title">${escapeHtml(task.title)}</h3>
+                <div class="task-id">${escapeHtml(task.id)}</div>
+                <p class="task-date">Created ${escapeHtml(formatDate(task.createdAt))}</p>
+              </div>
+            </div>
+            <p class="task-notes">${task.notes ? escapeHtml(task.notes) : 'No notes provided.'}</p>
+            <div class="task-state-cell">
+              <span class="chip ${task.state}">${labelForState(task.state)}</span>
+            </div>
+            <div class="task-controls">
+              <label>
+                State
+                <select data-task-id="${task.id}">${options}</select>
+              </label>
+            </div>
+          `;
+
+          const select = card.querySelector('select');
+          select.addEventListener('change', async event => {
+            await updateTaskState(task.id, event.target.value);
+          });
+
+          taskList.appendChild(card);
+        });
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#39;');
+      }
+
+      function labelForState(value) {
+        const option = stateOptions.find(candidate => candidate.value === value);
+        return option ? option.label : value;
+      }
+
+      async function loadTasks() {
+        setMessage(listMessage, 'Loading tasks...');
+        try {
+          const response = await fetch('/tasks');
+          if (!response.ok) {
+            throw new Error(`Request failed with status ${response.status}`);
+          }
+
+          const tasks = await response.json();
+          renderTasks(tasks);
+          setMessage(listMessage, `Loaded ${tasks.length} task${tasks.length === 1 ? '' : 's'}.`);
+        } catch (error) {
+          taskList.innerHTML = '<div class="empty">Could not load tasks.</div>';
+          setMessage(listMessage, error.message, true);
+        }
+      }
+
+      async function createTask(event) {
+        event.preventDefault();
+        submitButton.disabled = true;
+        setMessage(formMessage, 'Creating task...');
+
+        const formData = new FormData(createForm);
+        const payload = {
+          title: String(formData.get('title') || '').trim(),
+          notes: String(formData.get('notes') || '').trim() || null
+        };
+
+        try {
+          const response = await fetch('/tasks', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            const message = await response.text();
+            throw new Error(message || `Request failed with status ${response.status}`);
+          }
+
+          createForm.reset();
+          setMessage(formMessage, 'Task created.');
+          await loadTasks();
+        } catch (error) {
+          setMessage(formMessage, error.message, true);
+        } finally {
+          submitButton.disabled = false;
+        }
+      }
+
+      async function updateTaskState(taskId, state) {
+        setMessage(listMessage, 'Updating task state...');
+        try {
+          const response = await fetch(`/tasks/${taskId}/state`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state })
+          });
+
+          if (!response.ok) {
+            const message = await response.text();
+            throw new Error(message || `Request failed with status ${response.status}`);
+          }
+
+          await loadTasks();
+        } catch (error) {
+          setMessage(listMessage, error.message, true);
+        }
+      }
+
+      createForm.addEventListener('submit', createTask);
+      refreshButton.addEventListener('click', loadTasks);
+      loadTasks();
+    </script>
+  </body>
+</html>
