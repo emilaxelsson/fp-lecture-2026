@@ -11,7 +11,7 @@
         --panel: #fffaf2;
         --panel-strong: #fffdf8;
         --ink: #1f1a17;
-        --muted: #72665d;
+        --muted: #1c1c1c;
         --accent: #1f6f5f;
         --accent-strong: #154c41;
         --line: #dccfbd;
@@ -29,10 +29,7 @@
         margin: 0;
         font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
         color: var(--ink);
-        background:
-          radial-gradient(circle at top left, rgba(31, 111, 95, 0.14), transparent 32%),
-          radial-gradient(circle at right, rgba(215, 167, 77, 0.16), transparent 30%),
-          linear-gradient(180deg, #f8f2e8 0%, var(--bg) 100%);
+        background: #b6ad9d;
         min-height: 100vh;
       }
 
@@ -42,66 +39,12 @@
         padding: 18px 0 28px;
       }
 
-      .hero {
-        display: grid;
-        gap: 14px;
-        grid-template-columns: 1.45fr 1fr;
-        align-items: start;
-        margin-bottom: 14px;
-      }
-
-      .hero-card,
       .panel {
         background: rgba(255, 250, 242, 0.9);
         border: 1px solid var(--line);
         border-radius: 18px;
         box-shadow: var(--shadow);
         backdrop-filter: blur(8px);
-      }
-
-      .hero-card {
-        padding: 18px 20px;
-      }
-
-      .eyebrow {
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.14em;
-        color: var(--accent-strong);
-        margin: 0 0 8px;
-      }
-
-      h1 {
-        margin: 0;
-        font-size: clamp(1.8rem, 3vw, 3rem);
-        line-height: 0.95;
-      }
-
-      .stats {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 10px;
-        margin-top: 16px;
-      }
-
-      .stat {
-        padding: 10px 12px;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        background: var(--panel-strong);
-      }
-
-      .stat-label {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        color: var(--muted);
-      }
-
-      .stat-value {
-        display: block;
-        margin-top: 4px;
-        font-size: 1.45rem;
       }
 
       .panel {
@@ -194,6 +137,7 @@
         justify-content: space-between;
         align-items: center;
         gap: 10px;
+        margin-top: 10px;
         margin-bottom: 10px;
       }
 
@@ -315,17 +259,12 @@
       }
 
       @media (max-width: 860px) {
-        .hero,
         .layout {
           grid-template-columns: 1fr;
         }
 
         .form-grid {
           grid-template-columns: 1fr;
-        }
-
-        .stats {
-          grid-template-columns: 1fr 1fr 1fr;
         }
       }
 
@@ -335,14 +274,9 @@
           padding-top: 14px;
         }
 
-        .hero-card,
         .panel,
         .task-row {
           border-radius: 16px;
-        }
-
-        .stats {
-          grid-template-columns: 1fr;
         }
 
         .toolbar {
@@ -366,45 +300,24 @@
   </head>
   <body>
     <div class="shell">
-      <section class="hero">
-        <article class="hero-card">
-          <p class="eyebrow">Task manager demo</p>
-          <h1>Fancy tasks app</h1>
-          <div class="stats">
-            <div class="stat">
-              <span class="stat-label">Total</span>
-              <strong class="stat-value" id="stat-total">0</strong>
-            </div>
-            <div class="stat">
-              <span class="stat-label">In Progress</span>
-              <strong class="stat-value" id="stat-progress">0</strong>
-            </div>
-            <div class="stat">
-              <span class="stat-label">Done</span>
-              <strong class="stat-value" id="stat-done">0</strong>
+      <section class="panel">
+        <h2>Create a task</h2>
+        <form id="create-form">
+          <div class="form-grid">
+            <label>
+              Title
+              <input id="title" name="title" required maxlength="120" placeholder="Prepare lecture demo">
+            </label>
+            <label>
+              Notes
+              <textarea id="notes" name="notes" placeholder="Optional context for the task"></textarea>
+            </label>
+            <div class="form-actions">
+              <button id="submit-button" type="submit">Add task</button>
             </div>
           </div>
-        </article>
-
-        <aside class="panel">
-          <h2>Create a task</h2>
-          <form id="create-form">
-            <div class="form-grid">
-              <label>
-                Title
-                <input id="title" name="title" required maxlength="120" placeholder="Prepare lecture demo">
-              </label>
-              <label>
-                Notes
-                <textarea id="notes" name="notes" placeholder="Optional context for the task"></textarea>
-              </label>
-              <div class="form-actions">
-                <button id="submit-button" type="submit">Add task</button>
-              </div>
-            </div>
-          </form>
-          <p class="message" id="form-message"></p>
-        </aside>
+        </form>
+        <p class="message" id="form-message"></p>
       </section>
 
       <section class="layout">
@@ -413,7 +326,6 @@
             <h2>Current tasks</h2>
             <button id="refresh-button" type="button">Refresh</button>
           </div>
-          <p class="message" id="list-message"></p>
           <div class="task-grid" id="task-list"></div>
         </section>
       </section>
@@ -431,7 +343,6 @@
       const submitButton = document.getElementById('submit-button');
       const refreshButton = document.getElementById('refresh-button');
       const formMessage = document.getElementById('form-message');
-      const listMessage = document.getElementById('list-message');
 
       function setMessage(node, text, isError = false) {
         node.textContent = text;
@@ -442,15 +353,7 @@
         return new Date(isoDate).toLocaleString();
       }
 
-      function updateStats(tasks) {
-        document.getElementById('stat-total').textContent = String(tasks.length);
-        document.getElementById('stat-progress').textContent = String(tasks.filter(task => task.state === 'in-progress').length);
-        document.getElementById('stat-done').textContent = String(tasks.filter(task => task.state === 'done').length);
-      }
-
       function renderTasks(tasks) {
-        updateStats(tasks);
-
         if (tasks.length === 0) {
           taskList.innerHTML = '<div class="empty">No tasks yet. Create one to exercise the Servant API.</div>';
           return;
@@ -518,7 +421,6 @@
       }
 
       async function loadTasks() {
-        setMessage(listMessage, 'Loading tasks...');
         try {
           const response = await fetch('/tasks');
           if (!response.ok) {
@@ -527,10 +429,8 @@
 
           const tasks = await response.json();
           renderTasks(tasks);
-          setMessage(listMessage, `Loaded ${tasks.length} task${tasks.length === 1 ? '' : 's'}.`);
         } catch (error) {
           taskList.innerHTML = '<div class="empty">Could not load tasks.</div>';
-          setMessage(listMessage, error.message, true);
         }
       }
 
@@ -568,7 +468,6 @@
       }
 
       async function updateTaskState(taskId, state) {
-        setMessage(listMessage, 'Updating task state...');
         try {
           const response = await fetch(`/tasks/${taskId}/state`, {
             method: 'PUT',
@@ -583,7 +482,7 @@
 
           await loadTasks();
         } catch (error) {
-          setMessage(listMessage, error.message, true);
+          console.error(error);
         }
       }
 
