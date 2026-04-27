@@ -40,7 +40,6 @@ import Servant.Server.Generic (AsServerT)
 data TaskAPI mode = TaskAPI
   { homeRoute :: mode :- Verb 'GET 302 '[JSON] (Headers '[Header "Location" Text] NoContent)
   , listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
-  , getTaskRoute :: mode :- "tasks" :> Capture "taskId" Text :> Get '[JSON] TaskResponse
   , createTaskRoute :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
   , updateTaskStateRoute :: mode :- "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
   , frontendRoute :: mode :- Raw
@@ -129,7 +128,6 @@ server =
   TaskAPI
     { homeRoute = pure (addHeader "/index.html" NoContent)
     , listTasksRoute = listTasksHandler
-    , getTaskRoute = getTaskHandler
     , createTaskRoute = createTaskHandler
     , updateTaskStateRoute = updateTaskStateHandler
     , frontendRoute = serveDirectoryWebApp "static"
@@ -140,16 +138,6 @@ listTasksHandler = do
   repository <- asks envRepository
   tasks <- liftIO (repoListTasks repository)
   pure (map toTaskResponse tasks)
-
-getTaskHandler :: Text -> AppM TaskResponse
-getTaskHandler rawTaskId = do
-  parsedTaskId <- either throwDomainError pure (parseTaskId rawTaskId)
-  repository <- asks envRepository
-  maybeTask <- liftIO (repoFindTask repository parsedTaskId)
-
-  case maybeTask of
-    Nothing -> throwError err404
-    Just task -> pure (toTaskResponse task)
 
 createTaskHandler :: CreateTaskRequest -> AppM TaskResponse
 createTaskHandler request = do
