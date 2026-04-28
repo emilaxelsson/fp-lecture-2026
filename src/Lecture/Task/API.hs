@@ -37,11 +37,32 @@ import Lecture.Task.Domain
 import Servant
 import Servant.Server.Generic (AsServerT)
 
+{-
+
+# List tasks
+curl -s -X GET localhost:8080/tasks
+
+# Create task
+curl -s -X POST localhost:8080/tasks \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Prepare lecture", "notes": "Remember to show curl"}'
+
+# Update task state
+curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
+  -H "Content-Type: application/json" \
+  -d '{"state": "in-progress"}'
+
+-}
+
 data TaskAPI mode = TaskAPI
-  { listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
-  , createTaskRoute :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
-  , updateTaskStateRoute :: mode :- "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
-  , frontendRoute :: mode :- Raw
+  { -- | GET /tasks
+    listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
+  , -- | POST /tasks
+    createTaskRoute :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
+  , -- | PUT /tasks/:taskId/state
+    updateTaskStateRoute :: mode :- "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
+  , -- | Serve frontend
+    frontendRoute :: mode :- Raw
   }
   deriving stock (Generic)
 
