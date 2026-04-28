@@ -1,5 +1,8 @@
-{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TypeApplications #-}
 
 module Lecture.Task.Persistence
   ( StoredTaskDocument (..)
@@ -15,16 +18,12 @@ where
 import Control.Exception (throwIO)
 import Data.Aeson
   ( FromJSON (parseJSON)
-  , ToJSON (toJSON)
-  , Value (String)
+  , ToJSON
+  , Value (Object)
   , eitherDecodeStrict'
   , encode
-  , object
   , withObject
-  , withText
-  , (.:)
   , (.:?)
-  , (.=)
   )
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -44,12 +43,15 @@ import Database.SQLite.Simple
   )
 import Lecture.Task.App (TaskRepository (..))
 import Lecture.Task.Domain
+import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
+import GHC.Generics (Generic)
 
 data StoredTaskState
   = StoredTodo
   | StoredInProgress
   | StoredDone
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "Stored" StoredTaskState)
 
 data StoredTaskDocument = StoredTaskDocument
   { storedDocumentVersion :: Int
@@ -58,14 +60,17 @@ data StoredTaskDocument = StoredTaskDocument
   , storedDocumentState :: StoredTaskState
   , storedDocumentCreatedAt :: UTCTime
   }
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON) via (PrefixedFields "storedDocument" StoredTaskDocument)
 
 data StoredTaskDocumentV1 = StoredTaskDocumentV1
   { storedLegacyTitle :: Text
   , storedLegacyNotes :: Maybe Text
-  , storedLegacyCompleted :: Bool
+  , storedLegacyIsCompleted :: Bool
   , storedLegacyCreatedAt :: UTCTime
   }
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via (PrefixedFields "storedLegacy" StoredTaskDocumentV1)
 
 data TaskRow = TaskRow
   { rowId :: Text
@@ -75,47 +80,20 @@ data TaskRow = TaskRow
 instance FromRow TaskRow where
   fromRow = TaskRow <$> field <*> field
 
-instance ToJSON StoredTaskState where
-  toJSON = String . renderStoredTaskState
-
-instance FromJSON StoredTaskState where
-  parseJSON = withText "StoredTaskState" $ \rawState ->
-    case rawState of
-      "todo" -> pure StoredTodo
-      "in-progress" -> pure StoredInProgress
-      "done" -> pure StoredDone
-      _ -> fail ("Unknown stored task state: " <> Text.unpack rawState)
-
-instance ToJSON StoredTaskDocument where
-  toJSON document =
-    object
-      [ "version" .= storedDocumentVersion document
-      , "title" .= storedDocumentTitle document
-      , "notes" .= storedDocumentNotes document
-      , "state" .= storedDocumentState document
-      , "createdAt" .= storedDocumentCreatedAt document
-      ]
-
 instance FromJSON StoredTaskDocument where
   parseJSON = withObject "StoredTaskDocument" $ \objectValue -> do
     maybeVersion <- objectValue .:? "version"
     case maybeVersion :: Maybe Int of
       Nothing -> fromLegacy <$> parseLegacy objectValue
       Just 1 -> fromLegacy <$> parseLegacy objectValue
-      Just 2 ->
-        StoredTaskDocument 2
-          <$> objectValue .: "title"
-          <*> objectValue .:? "notes"
-          <*> objectValue .: "state"
-          <*> objectValue .: "createdAt"
+      Just 2 -> do
+        PrefixedFields document <- parseJSON @(PrefixedFields "storedDocument" StoredTaskDocument) (Object objectValue)
+        pure document
       Just version -> fail ("Unsupported stored task version: " <> show version)
     where
-      parseLegacy objectValue =
-        StoredTaskDocumentV1
-          <$> objectValue .: "title"
-          <*> objectValue .:? "notes"
-          <*> objectValue .: "isCompleted"
-          <*> objectValue .: "createdAt"
+      parseLegacy objectValue = do
+        PrefixedFields legacyDocument <- parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
+        pure legacyDocument
 
 initializeDatabase :: Connection -> IO ()
 initializeDatabase connection =
@@ -208,7 +186,7 @@ fromLegacy legacyDocument =
     { storedDocumentVersion = 2
     , storedDocumentTitle = storedLegacyTitle legacyDocument
     , storedDocumentNotes = storedLegacyNotes legacyDocument
-    , storedDocumentState = if storedLegacyCompleted legacyDocument then StoredDone else StoredTodo
+    , storedDocumentState = if storedLegacyIsCompleted legacyDocument then StoredDone else StoredTodo
     , storedDocumentCreatedAt = storedLegacyCreatedAt legacyDocument
     }
 
@@ -221,11 +199,6 @@ fromStoredTaskState :: StoredTaskState -> TaskState
 fromStoredTaskState StoredTodo = Todo
 fromStoredTaskState StoredInProgress = InProgress
 fromStoredTaskState StoredDone = Done
-
-renderStoredTaskState :: StoredTaskState -> Text
-renderStoredTaskState StoredTodo = "todo"
-renderStoredTaskState StoredInProgress = "in-progress"
-renderStoredTaskState StoredDone = "done"
 
 encodeStoredTaskDocumentText :: StoredTaskDocument -> Text
 encodeStoredTaskDocumentText =
