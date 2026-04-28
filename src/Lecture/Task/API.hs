@@ -1,6 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveGeneric #-}
-{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TypeOperators #-}
 
@@ -17,25 +17,16 @@ where
 
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Reader (asks)
-import Data.Aeson
-  ( FromJSON (parseJSON)
-  , ToJSON (toJSON)
-  , Value (String)
-  , object
-  , withObject
-  , withText
-  , (.:)
-  , (.:?)
-  , (.=)
-  )
+import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
-import qualified Data.Text as Text
 import Data.Time.Clock (UTCTime)
 import GHC.Generics (Generic)
-import Lecture.Task.App
-import Lecture.Task.Domain
 import Servant
 import Servant.Server.Generic (AsServerT)
+
+import JsonUtils
+import Lecture.Task.App
+import Lecture.Task.Domain
 
 {-
 
@@ -73,18 +64,21 @@ data CreateTaskRequest = CreateTaskRequest
   { requestTitle :: Text
   , requestNotes :: Maybe Text
   }
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "request" CreateTaskRequest)
 
 data TaskStateDto
   = TaskTodo
   | TaskInProgress
   | TaskDone
-  deriving stock (Eq, Show, Enum, Bounded)
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "Task" TaskStateDto)
 
-data UpdateTaskStateRequest = UpdateTaskStateRequest
+newtype UpdateTaskStateRequest = UpdateTaskStateRequest
   { requestState :: TaskStateDto
   }
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "request" UpdateTaskStateRequest)
 
 data TaskResponse = TaskResponse
   { responseId :: Text
@@ -93,55 +87,8 @@ data TaskResponse = TaskResponse
   , responseState :: TaskStateDto
   , responseCreatedAt :: UTCTime
   }
-  deriving stock (Eq, Show)
-
-instance FromJSON CreateTaskRequest where
-  parseJSON = withObject "CreateTaskRequest" $ \objectValue ->
-    CreateTaskRequest
-      <$> objectValue .: "title"
-      <*> objectValue .:? "notes"
-
-instance ToJSON CreateTaskRequest where
-  toJSON request =
-    object
-      [ "title" .= requestTitle request
-      , "notes" .= requestNotes request
-      ]
-
-instance FromJSON UpdateTaskStateRequest where
-  parseJSON = withObject "UpdateTaskStateRequest" $ \objectValue ->
-    UpdateTaskStateRequest
-      <$> objectValue .: "state"
-
-instance ToJSON TaskResponse where
-  toJSON response =
-    object
-      [ "id" .= responseId response
-      , "title" .= responseTitle response
-      , "notes" .= responseNotes response
-      , "state" .= responseState response
-      , "createdAt" .= responseCreatedAt response
-      ]
-
-instance FromJSON TaskResponse where
-  parseJSON = withObject "TaskResponse" $ \objectValue ->
-    TaskResponse
-      <$> objectValue .: "id"
-      <*> objectValue .: "title"
-      <*> objectValue .:? "notes"
-      <*> objectValue .: "state"
-      <*> objectValue .: "createdAt"
-
-instance ToJSON TaskStateDto where
-  toJSON = String . renderTaskStateDto
-
-instance FromJSON TaskStateDto where
-  parseJSON = withText "TaskStateDto" $ \rawState ->
-    case rawState of
-      "todo" -> pure TaskTodo
-      "in-progress" -> pure TaskInProgress
-      "done" -> pure TaskDone
-      _ -> fail ("Unknown task state: " <> Text.unpack rawState)
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "response" TaskResponse)
 
 server :: TaskAPI (AsServerT AppM)
 server =
@@ -199,8 +146,3 @@ fromTaskStateDto :: TaskStateDto -> TaskState
 fromTaskStateDto TaskTodo = Todo
 fromTaskStateDto TaskInProgress = InProgress
 fromTaskStateDto TaskDone = Done
-
-renderTaskStateDto :: TaskStateDto -> Text
-renderTaskStateDto TaskTodo = "todo"
-renderTaskStateDto TaskInProgress = "in-progress"
-renderTaskStateDto TaskDone = "done"
