@@ -38,8 +38,7 @@ import Servant
 import Servant.Server.Generic (AsServerT)
 
 data TaskAPI mode = TaskAPI
-  { homeRoute :: mode :- Verb 'GET 302 '[JSON] (Headers '[Header "Location" Text] NoContent)
-  , listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
+  { listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
   , createTaskRoute :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
   , updateTaskStateRoute :: mode :- "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
   , frontendRoute :: mode :- Raw
@@ -126,8 +125,7 @@ instance FromJSON TaskStateDto where
 server :: TaskAPI (AsServerT AppM)
 server =
   TaskAPI
-    { homeRoute = pure (addHeader "/index.html" NoContent)
-    , listTasksRoute = listTasksHandler
+    { listTasksRoute = listTasksHandler
     , createTaskRoute = createTaskHandler
     , updateTaskStateRoute = updateTaskStateHandler
     , frontendRoute = serveDirectoryWebApp "static"
