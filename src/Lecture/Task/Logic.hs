@@ -1,7 +1,7 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Lecture.Task.Domain
+module Lecture.Task.Logic
   ( DomainError (..)
   , MonadRepository (..)
   , Task (..)

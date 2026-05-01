@@ -16,7 +16,7 @@ library
       JsonUtils
       Lecture.Task.API
       Lecture.Task.App
-      Lecture.Task.Domain
+      Lecture.Task.Logic
       Lecture.Task.Repository
       Utils
   other-modules:

@@ -4,21 +4,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TypeApplications #-}
 
--- Query database from command line:
---
---     sqlite3 -json tasks.db "SELECT id, doc FROM tasks;"
-
 module Lecture.Task.Repository
-  ( StoredTaskDocument (..)
-  , TaskState (..)
+  ( TaskState (..)
+  , initializeDatabase
   , listTasks
   , findTask
   , insertTask
   , updateTaskState
-  , decodeStoredTaskDocument
-  , fromStoredTaskDocument
-  , initializeDatabase
-  , toStoredTaskDocument
   )
 where
 
@@ -50,10 +42,17 @@ import Database.SQLite.Simple
   )
 import GHC.Generics (Generic)
 
-import Lecture.Task.Domain (Task (..), TaskId, DomainError)
-import qualified Lecture.Task.Domain as Domain
+import Lecture.Task.Logic (Task (..), TaskId, DomainError)
+import qualified Lecture.Task.Logic as Logic
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
 import Utils (asText)
+
+{-
+
+# List tasks
+sqlite3 -json tasks.db "SELECT id, doc FROM tasks"
+
+-}
 
 data TaskState
   = Todo
@@ -122,10 +121,10 @@ toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
 
 fromStoredTaskDocument :: TaskId -> StoredTaskDocument -> Either DomainError Task
 fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle, storedDocumentNotes, storedDocumentState, storedDocumentCreatedAt } =
-  pure $ Domain.Task
+  pure $ Logic.Task
     persistedTaskId
-    (Domain.TaskTitle storedDocumentTitle)
-    (Domain.TaskNotes <$> storedDocumentNotes)
+    (Logic.TaskTitle storedDocumentTitle)
+    (Logic.TaskNotes <$> storedDocumentNotes)
     (fromStoredTaskState storedDocumentState)
     storedDocumentCreatedAt
 
@@ -152,13 +151,13 @@ insertTask connection task = do
     (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
   pure task
 
-updateTaskState :: Connection -> TaskId -> Domain.TaskState -> IO (Maybe Task)
+updateTaskState :: Connection -> TaskId -> Logic.TaskState -> IO (Maybe Task)
 updateTaskState connection persistedTaskId nextState = do
   existingTask <- findTask connection persistedTaskId
   case existingTask of
     Nothing -> pure Nothing
     Just task -> do
-      let updatedTask = Domain.setTaskState nextState task
+      let updatedTask = Logic.setTaskState nextState task
       execute
         connection
         "UPDATE tasks SET doc = ? WHERE id = ?"
@@ -169,15 +168,15 @@ updateTaskState connection persistedTaskId nextState = do
 
 hydrateRow :: TaskRow -> IO Task
 hydrateRow row =
-  case Domain.parseTaskId (rowId row) of
-    Left domainError -> throwIO (userError (Text.unpack (Domain.errorMessage domainError)))
+  case Logic.parseTaskId (rowId row) of
+    Left domainError -> throwIO (userError (Text.unpack (Logic.errorMessage domainError)))
     Right persistedTaskId ->
       case decodeStoredTaskDocument (rowDocument row) of
         Left decodeError ->
           throwIO (userError ("Could not decode task document: " <> decodeError))
         Right document ->
           case fromStoredTaskDocument persistedTaskId document of
-            Left domainError -> throwIO (userError (Text.unpack (Domain.errorMessage domainError)))
+            Left domainError -> throwIO (userError (Text.unpack (Logic.errorMessage domainError)))
             Right task -> pure task
 
 fromLegacy :: StoredTaskDocumentV1 -> StoredTaskDocument
@@ -190,15 +189,15 @@ fromLegacy legacyDocument =
     , storedDocumentCreatedAt = storedLegacyCreatedAt legacyDocument
     }
 
-toStoredTaskState :: Domain.TaskState -> TaskState
-toStoredTaskState Domain.Todo = Todo
-toStoredTaskState Domain.InProgress = InProgress
-toStoredTaskState Domain.Done = Done
+toStoredTaskState :: Logic.TaskState -> TaskState
+toStoredTaskState Logic.Todo = Todo
+toStoredTaskState Logic.InProgress = InProgress
+toStoredTaskState Logic.Done = Done
 
-fromStoredTaskState :: TaskState -> Domain.TaskState
-fromStoredTaskState Todo = Domain.Todo
-fromStoredTaskState InProgress = Domain.InProgress
-fromStoredTaskState Done = Domain.Done
+fromStoredTaskState :: TaskState -> Logic.TaskState
+fromStoredTaskState Todo = Logic.Todo
+fromStoredTaskState InProgress = Logic.InProgress
+fromStoredTaskState Done = Logic.Done
 
 encodeStoredTaskDocumentText :: StoredTaskDocument -> Text
 encodeStoredTaskDocumentText =

@@ -10,7 +10,7 @@ import Data.UUID (UUID)
 import qualified Data.UUID as UUID
 import Data.Word (Word32)
 import Lecture.Task.API
-import Lecture.Task.Domain
+import Lecture.Task.Logic
 import Test.QuickCheck
 
 instance Arbitrary CreateTaskRequest where

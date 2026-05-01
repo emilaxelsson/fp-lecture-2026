@@ -20,7 +20,7 @@ import Data.Time.Clock (UTCTime)
 import Data.UUID (UUID)
 import Servant (Handler, ServerError, err400, errBody)
 
-import Lecture.Task.Domain
+import Lecture.Task.Logic
   ( DomainError (..)
   , MonadRepository (..)
   , Task

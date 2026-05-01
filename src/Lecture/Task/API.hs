@@ -20,8 +20,8 @@ import Servant.Server.Generic (AsServerT)
 
 import JsonUtils
 import Lecture.Task.App
-import Lecture.Task.Domain (Task (..))
-import qualified Lecture.Task.Domain as Domain
+import Lecture.Task.Logic (Task (..))
+import qualified Lecture.Task.Logic as Logic
 import Utils (asText)
 
 {-
@@ -97,24 +97,24 @@ server =
 
 listTasksHandler :: AppM [TaskResponse]
 listTasksHandler =
-  map toTaskResponse <$> Domain.listTasks
+  map toTaskResponse <$> Logic.listTasks
 
 createTaskHandler :: CreateTaskRequest -> AppM TaskResponse
 createTaskHandler CreateTaskRequest { requestTitle, requestNotes } = do
-  persistedTask <- Domain.createTask requestTitle requestNotes >>= either throwDomainError pure
+  persistedTask <- Logic.createTask requestTitle requestNotes >>= either throwDomainError pure
   pure (toTaskResponse persistedTask)
 
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> AppM TaskResponse
 updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } = do
   maybeTask <-
-    Domain.updateTaskState rawTaskId (fromTaskStateDto requestState)
+    Logic.updateTaskState rawTaskId (fromTaskStateDto requestState)
       >>= either throwDomainError pure
 
   case maybeTask of
     Nothing -> throwError err404
     Just task -> pure (toTaskResponse task)
 
-toTaskResponse :: Domain.Task -> TaskResponse
+toTaskResponse :: Logic.Task -> TaskResponse
 toTaskResponse Task { taskId, taskTitle, taskNotes, taskState, taskCreatedAt } =
   TaskResponse
     { responseId = asText taskId
@@ -124,12 +124,12 @@ toTaskResponse Task { taskId, taskTitle, taskNotes, taskState, taskCreatedAt } =
     , responseCreatedAt = taskCreatedAt
     }
 
-toTaskStateDto :: Domain.TaskState -> TaskStateDto
-toTaskStateDto Domain.Todo = Todo
-toTaskStateDto Domain.InProgress = InProgress
-toTaskStateDto Domain.Done = Done
+toTaskStateDto :: Logic.TaskState -> TaskStateDto
+toTaskStateDto Logic.Todo = Todo
+toTaskStateDto Logic.InProgress = InProgress
+toTaskStateDto Logic.Done = Done
 
-fromTaskStateDto :: TaskStateDto -> Domain.TaskState
-fromTaskStateDto Todo = Domain.Todo
-fromTaskStateDto InProgress = Domain.InProgress
-fromTaskStateDto Done = Domain.Done
+fromTaskStateDto :: TaskStateDto -> Logic.TaskState
+fromTaskStateDto Todo = Logic.Todo
+fromTaskStateDto InProgress = Logic.InProgress
+fromTaskStateDto Done = Logic.Done

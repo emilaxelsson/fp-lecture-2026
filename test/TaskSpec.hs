@@ -8,9 +8,9 @@ import qualified Data.Text as Text
 import Data.Time.Clock (UTCTime)
 import Data.Time.Format (defaultTimeLocale, parseTimeM)
 import Lecture.Task.API
-import Lecture.Task.Domain
+import Lecture.Task.Logic
 import Lecture.Task.Generators ()
-import Lecture.Task.Persistence
+import Lecture.Task.Repository
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
 
