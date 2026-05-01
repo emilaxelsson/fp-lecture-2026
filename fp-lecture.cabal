@@ -17,7 +17,8 @@ library
       Lecture.Task.API
       Lecture.Task.App
       Lecture.Task.Domain
-      Lecture.Task.Persistence
+      Lecture.Task.Repository
+      Utils
   other-modules:
       Paths_fp_lecture
   autogen-modules:

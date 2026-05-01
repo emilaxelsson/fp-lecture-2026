@@ -2,24 +2,18 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lecture.Task.Domain
-  ( CreateTask (..)
-  , DomainError (..)
+  ( DomainError (..)
+  , MonadRepository (..)
   , Task (..)
   , TaskId (..)
   , TaskNotes (..)
   , TaskState (..)
   , TaskTitle (..)
+  , listTasks
   , createTask
-  , domainErrorMessage
-  , mkCreateTask
-  , mkTaskTitle
-  , parseTaskId
-  , reconstituteTask
+  , updateTaskState
   , setTaskState
-  , taskIdText
-  , taskIdToUUID
-  , taskNotesText
-  , taskTitleText
+  , parseTaskId
   )
 where
 
@@ -29,14 +23,21 @@ import Data.Time.Clock (UTCTime)
 import Data.UUID (UUID)
 import qualified Data.UUID as UUID
 
+import Utils (AsText (..))
+
 newtype TaskId = TaskId { unTaskId :: UUID }
   deriving stock (Eq, Ord, Show)
 
 newtype TaskTitle = TaskTitle { unTaskTitle :: Text }
   deriving stock (Eq, Show)
+  deriving newtype (AsText)
 
 newtype TaskNotes = TaskNotes { unTaskNotes :: Text }
   deriving stock (Eq, Show)
+  deriving newtype (AsText)
+
+instance AsText TaskId where
+  asText = UUID.toText . unTaskId
 
 data TaskState
   = Todo
@@ -60,17 +61,51 @@ data CreateTask = CreateTask
   deriving stock (Eq, Show)
 
 data DomainError
-  = InvalidTaskTitle Text
-  | InvalidTaskId Text
+  = InvalidTaskTitle { errorMessage :: Text }
+  | InvalidTaskId { errorMessage :: Text }
   deriving stock (Eq, Show)
+
+class Monad m => MonadRepository m where
+  repoListTasksM :: m [Task]
+  repoInsertTaskM :: Task -> m Task
+  repoUpdateTaskStateM :: TaskId -> TaskState -> m (Maybe Task)
+  currentTimeM :: m UTCTime
+  nextUuidM :: m UUID
+
+listTasks :: MonadRepository m => m [Task]
+listTasks = repoListTasksM
+
+createTask :: MonadRepository m => Text -> Maybe Text -> m (Either DomainError Task)
+createTask rawTitle rawNotes =
+  case mkCreateTask rawTitle rawNotes of
+    Left domainError -> pure $ Left domainError
+    Right command -> do
+      createdAt <- currentTimeM
+      newUuid <- nextUuidM
+      createdTask <- repoInsertTaskM $ mkTask createdAt newUuid command
+      pure $ Right createdTask
+
+updateTaskState :: MonadRepository m => Text -> TaskState -> m (Either DomainError (Maybe Task))
+updateTaskState rawTaskId nextState =
+  case parseTaskId rawTaskId of
+    Left domainError -> pure $ Left domainError
+    Right taskId -> Right <$> repoUpdateTaskStateM taskId nextState
+
+setTaskState :: TaskState -> Task -> Task
+setTaskState nextState task = task { taskState = nextState }
 
 mkTaskTitle :: Text -> Either DomainError TaskTitle
 mkTaskTitle rawTitle
-  | Text.null trimmed = Left (InvalidTaskTitle "Task titles cannot be empty")
-  | Text.length trimmed > 120 = Left (InvalidTaskTitle "Task titles must be at most 120 characters")
-  | otherwise = Right (TaskTitle trimmed)
+  | Text.null trimmed = Left $ InvalidTaskTitle "Task titles cannot be empty"
+  | Text.length trimmed > 120 = Left $ InvalidTaskTitle "Task titles must be at most 120 characters"
+  | otherwise = Right $ TaskTitle trimmed
   where
     trimmed = Text.strip rawTitle
+
+normalizeNotes :: Maybe Text -> Maybe TaskNotes
+normalizeNotes rawNotes = do
+  strippedNotes <- Text.strip <$> rawNotes
+  if Text.null strippedNotes then Nothing else Just (TaskNotes strippedNotes)
 
 mkCreateTask :: Text -> Maybe Text -> Either DomainError CreateTask
 mkCreateTask rawTitle rawNotes = do
@@ -80,8 +115,8 @@ mkCreateTask rawTitle rawNotes = do
     , createTaskNotes = normalizeNotes rawNotes
     }
 
-createTask :: UTCTime -> UUID -> CreateTask -> Task
-createTask createdAt rawUuid CreateTask { createTaskTitle, createTaskNotes } =
+mkTask :: UTCTime -> UUID -> CreateTask -> Task
+mkTask createdAt rawUuid CreateTask { createTaskTitle, createTaskNotes } =
   Task
     { taskId = TaskId rawUuid
     , taskTitle = createTaskTitle
@@ -90,44 +125,9 @@ createTask createdAt rawUuid CreateTask { createTaskTitle, createTaskNotes } =
     , taskCreatedAt = createdAt
     }
 
-reconstituteTask :: TaskId -> Text -> Maybe Text -> TaskState -> UTCTime -> Either DomainError Task
-reconstituteTask persistedTaskId rawTitle rawNotes persistedState createdAt = do
-  validatedTitle <- mkTaskTitle rawTitle
-  pure Task
-    { taskId = persistedTaskId
-    , taskTitle = validatedTitle
-    , taskNotes = normalizeNotes rawNotes
-    , taskState = persistedState
-    , taskCreatedAt = createdAt
-    }
-
-setTaskState :: TaskState -> Task -> Task
-setTaskState nextState task = task { taskState = nextState }
-
 parseTaskId :: Text -> Either DomainError TaskId
 parseTaskId rawTaskId =
   maybe
     (Left (InvalidTaskId "Task ids must be UUIDs"))
     (Right . TaskId)
     (UUID.fromText rawTaskId)
-
-taskIdToUUID :: TaskId -> UUID
-taskIdToUUID = unTaskId
-
-taskIdText :: TaskId -> Text
-taskIdText = UUID.toText . unTaskId
-
-taskTitleText :: TaskTitle -> Text
-taskTitleText = unTaskTitle
-
-taskNotesText :: TaskNotes -> Text
-taskNotesText = unTaskNotes
-
-domainErrorMessage :: DomainError -> Text
-domainErrorMessage (InvalidTaskTitle message) = message
-domainErrorMessage (InvalidTaskId message) = message
-
-normalizeNotes :: Maybe Text -> Maybe TaskNotes
-normalizeNotes rawNotes = do
-  strippedNotes <- Text.strip <$> rawNotes
-  if Text.null strippedNotes then Nothing else Just (TaskNotes strippedNotes)

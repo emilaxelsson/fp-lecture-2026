@@ -2,6 +2,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TypeOperators #-}
 
 module Lecture.Task.API
@@ -10,8 +11,6 @@ module Lecture.Task.API
   )
 where
 
-import Control.Monad.IO.Class (liftIO)
-import Control.Monad.Reader (asks)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
@@ -21,7 +20,9 @@ import Servant.Server.Generic (AsServerT)
 
 import JsonUtils
 import Lecture.Task.App
-import Lecture.Task.Domain
+import Lecture.Task.Domain (Task (..))
+import qualified Lecture.Task.Domain as Domain
+import Utils (asText)
 
 {-
 
@@ -63,11 +64,11 @@ data CreateTaskRequest = CreateTaskRequest
   deriving (FromJSON, ToJSON) via (PrefixedFields "request" CreateTaskRequest)
 
 data TaskStateDto
-  = TaskTodo
-  | TaskInProgress
-  | TaskDone
+  = Todo
+  | InProgress
+  | Done
   deriving stock (Eq, Show, Enum, Bounded, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "Task" TaskStateDto)
+  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskStateDto)
 
 newtype UpdateTaskStateRequest = UpdateTaskStateRequest
   { requestState :: TaskStateDto
@@ -95,49 +96,40 @@ server =
     }
 
 listTasksHandler :: AppM [TaskResponse]
-listTasksHandler = do
-  repository <- asks envRepository
-  tasks <- liftIO (repoListTasks repository)
-  pure (map toTaskResponse tasks)
+listTasksHandler =
+  map toTaskResponse <$> Domain.listTasks
 
 createTaskHandler :: CreateTaskRequest -> AppM TaskResponse
-createTaskHandler request = do
-  createCommand <- either throwDomainError pure (mkCreateTask (requestTitle request) (requestNotes request))
-  repository <- asks envRepository
-  currentTimeAction <- asks envClock
-  uuidSupplyAction <- asks envUuidSupply
-
-  createdAt <- liftIO currentTimeAction
-  newUuid <- liftIO uuidSupplyAction
-  persistedTask <- liftIO (repoInsertTask repository (createTask createdAt newUuid createCommand))
+createTaskHandler CreateTaskRequest { requestTitle, requestNotes } = do
+  persistedTask <- Domain.createTask requestTitle requestNotes >>= either throwDomainError pure
   pure (toTaskResponse persistedTask)
 
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> AppM TaskResponse
-updateTaskStateHandler rawTaskId request = do
-  parsedTaskId <- either throwDomainError pure (parseTaskId rawTaskId)
-  repository <- asks envRepository
-  maybeTask <- liftIO (repoUpdateTaskState repository parsedTaskId (fromTaskStateDto (requestState request)))
+updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } = do
+  maybeTask <-
+    Domain.updateTaskState rawTaskId (fromTaskStateDto requestState)
+      >>= either throwDomainError pure
 
   case maybeTask of
     Nothing -> throwError err404
     Just task -> pure (toTaskResponse task)
 
-toTaskResponse :: Task -> TaskResponse
-toTaskResponse task =
+toTaskResponse :: Domain.Task -> TaskResponse
+toTaskResponse Task { taskId, taskTitle, taskNotes, taskState, taskCreatedAt } =
   TaskResponse
-    { responseId = taskIdText (taskId task)
-    , responseTitle = taskTitleText (taskTitle task)
-    , responseNotes = fmap taskNotesText (taskNotes task)
-    , responseState = toTaskStateDto (taskState task)
-    , responseCreatedAt = taskCreatedAt task
+    { responseId = asText taskId
+    , responseTitle = asText taskTitle
+    , responseNotes = asText <$> taskNotes
+    , responseState = toTaskStateDto taskState
+    , responseCreatedAt = taskCreatedAt
     }
 
-toTaskStateDto :: TaskState -> TaskStateDto
-toTaskStateDto Todo = TaskTodo
-toTaskStateDto InProgress = TaskInProgress
-toTaskStateDto Done = TaskDone
+toTaskStateDto :: Domain.TaskState -> TaskStateDto
+toTaskStateDto Domain.Todo = Todo
+toTaskStateDto Domain.InProgress = InProgress
+toTaskStateDto Domain.Done = Done
 
-fromTaskStateDto :: TaskStateDto -> TaskState
-fromTaskStateDto TaskTodo = Todo
-fromTaskStateDto TaskInProgress = InProgress
-fromTaskStateDto TaskDone = Done
+fromTaskStateDto :: TaskStateDto -> Domain.TaskState
+fromTaskStateDto Todo = Domain.Todo
+fromTaskStateDto InProgress = Domain.InProgress
+fromTaskStateDto Done = Domain.Done

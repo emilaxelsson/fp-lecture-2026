@@ -4,10 +4,17 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TypeApplications #-}
 
-module Lecture.Task.Persistence
+-- Query database from command line:
+--
+--     sqlite3 -json tasks.db "SELECT id, doc FROM tasks;"
+
+module Lecture.Task.Repository
   ( StoredTaskDocument (..)
-  , StoredTaskState (..)
-  , buildTaskRepository
+  , TaskState (..)
+  , listTasks
+  , findTask
+  , insertTask
+  , updateTaskState
   , decodeStoredTaskDocument
   , fromStoredTaskDocument
   , initializeDatabase
@@ -41,23 +48,25 @@ import Database.SQLite.Simple
   , query
   , query_
   )
-import Lecture.Task.App (TaskRepository (..))
-import Lecture.Task.Domain
-import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
 import GHC.Generics (Generic)
 
-data StoredTaskState
-  = StoredTodo
-  | StoredInProgress
-  | StoredDone
+import Lecture.Task.Domain (Task (..), TaskId, DomainError)
+import qualified Lecture.Task.Domain as Domain
+import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
+import Utils (asText)
+
+data TaskState
+  = Todo
+  | InProgress
+  | Done
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "Stored" StoredTaskState)
+  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskState      )
 
 data StoredTaskDocument = StoredTaskDocument
   { storedDocumentVersion :: Int
   , storedDocumentTitle :: Text
   , storedDocumentNotes :: Maybe Text
-  , storedDocumentState :: StoredTaskState
+  , storedDocumentState :: TaskState
   , storedDocumentCreatedAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
@@ -101,33 +110,24 @@ initializeDatabase connection =
     connection
     "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
 
-buildTaskRepository :: Connection -> IO (TaskRepository IO)
-buildTaskRepository connection =
-  pure TaskRepository
-    { repoListTasks = listTasks connection
-    , repoFindTask = findTask connection
-    , repoInsertTask = insertTask connection
-    , repoUpdateTaskState = updateTaskState connection
-    }
-
 toStoredTaskDocument :: Task -> StoredTaskDocument
-toStoredTaskDocument task =
+toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
   StoredTaskDocument
     { storedDocumentVersion = 2
-    , storedDocumentTitle = taskTitleText (taskTitle task)
-    , storedDocumentNotes = fmap taskNotesText (taskNotes task)
-    , storedDocumentState = toStoredTaskState (taskState task)
-    , storedDocumentCreatedAt = taskCreatedAt task
+    , storedDocumentTitle = asText taskTitle
+    , storedDocumentNotes = asText <$> taskNotes
+    , storedDocumentState = toStoredTaskState taskState
+    , storedDocumentCreatedAt = taskCreatedAt
     }
 
 fromStoredTaskDocument :: TaskId -> StoredTaskDocument -> Either DomainError Task
-fromStoredTaskDocument persistedTaskId document =
-  reconstituteTask
+fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle, storedDocumentNotes, storedDocumentState, storedDocumentCreatedAt } =
+  pure $ Domain.Task
     persistedTaskId
-    (storedDocumentTitle document)
-    (storedDocumentNotes document)
-    (fromStoredTaskState (storedDocumentState document))
-    (storedDocumentCreatedAt document)
+    (Domain.TaskTitle storedDocumentTitle)
+    (Domain.TaskNotes <$> storedDocumentNotes)
+    (fromStoredTaskState storedDocumentState)
+    storedDocumentCreatedAt
 
 decodeStoredTaskDocument :: Text -> Either String StoredTaskDocument
 decodeStoredTaskDocument = eitherDecodeStrict' . Text.encodeUtf8
@@ -139,7 +139,7 @@ listTasks connection = do
 
 findTask :: Connection -> TaskId -> IO (Maybe Task)
 findTask connection persistedTaskId = do
-  rows <- query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (taskIdText persistedTaskId))
+  rows <- query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
   case rows of
     [] -> pure Nothing
     row : _ -> Just <$> hydrateRow row
@@ -149,35 +149,35 @@ insertTask connection task = do
   execute
     connection
     "INSERT INTO tasks (id, doc) VALUES (?, ?)"
-    (taskIdText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
+    (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
   pure task
 
-updateTaskState :: Connection -> TaskId -> TaskState -> IO (Maybe Task)
+updateTaskState :: Connection -> TaskId -> Domain.TaskState -> IO (Maybe Task)
 updateTaskState connection persistedTaskId nextState = do
   existingTask <- findTask connection persistedTaskId
   case existingTask of
     Nothing -> pure Nothing
     Just task -> do
-      let updatedTask = setTaskState nextState task
+      let updatedTask = Domain.setTaskState nextState task
       execute
         connection
         "UPDATE tasks SET doc = ? WHERE id = ?"
         ( encodeStoredTaskDocumentText (toStoredTaskDocument updatedTask)
-        , taskIdText persistedTaskId
+        , asText persistedTaskId
         )
       pure (Just updatedTask)
 
 hydrateRow :: TaskRow -> IO Task
 hydrateRow row =
-  case parseTaskId (rowId row) of
-    Left domainError -> throwIO (userError (Text.unpack (domainErrorMessage domainError)))
+  case Domain.parseTaskId (rowId row) of
+    Left domainError -> throwIO (userError (Text.unpack (Domain.errorMessage domainError)))
     Right persistedTaskId ->
       case decodeStoredTaskDocument (rowDocument row) of
         Left decodeError ->
           throwIO (userError ("Could not decode task document: " <> decodeError))
         Right document ->
           case fromStoredTaskDocument persistedTaskId document of
-            Left domainError -> throwIO (userError (Text.unpack (domainErrorMessage domainError)))
+            Left domainError -> throwIO (userError (Text.unpack (Domain.errorMessage domainError)))
             Right task -> pure task
 
 fromLegacy :: StoredTaskDocumentV1 -> StoredTaskDocument
@@ -186,19 +186,19 @@ fromLegacy legacyDocument =
     { storedDocumentVersion = 2
     , storedDocumentTitle = storedLegacyTitle legacyDocument
     , storedDocumentNotes = storedLegacyNotes legacyDocument
-    , storedDocumentState = if storedLegacyIsCompleted legacyDocument then StoredDone else StoredTodo
+    , storedDocumentState = if storedLegacyIsCompleted legacyDocument then Done else Todo
     , storedDocumentCreatedAt = storedLegacyCreatedAt legacyDocument
     }
 
-toStoredTaskState :: TaskState -> StoredTaskState
-toStoredTaskState Todo = StoredTodo
-toStoredTaskState InProgress = StoredInProgress
-toStoredTaskState Done = StoredDone
+toStoredTaskState :: Domain.TaskState -> TaskState
+toStoredTaskState Domain.Todo = Todo
+toStoredTaskState Domain.InProgress = InProgress
+toStoredTaskState Domain.Done = Done
 
-fromStoredTaskState :: StoredTaskState -> TaskState
-fromStoredTaskState StoredTodo = Todo
-fromStoredTaskState StoredInProgress = InProgress
-fromStoredTaskState StoredDone = Done
+fromStoredTaskState :: TaskState -> Domain.TaskState
+fromStoredTaskState Todo = Domain.Todo
+fromStoredTaskState InProgress = Domain.InProgress
+fromStoredTaskState Done = Domain.Done
 
 encodeStoredTaskDocumentText :: StoredTaskDocument -> Text
 encodeStoredTaskDocumentText =
