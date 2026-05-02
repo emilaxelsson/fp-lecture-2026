@@ -1,13 +1,13 @@
 module Main where
 
-import Network.Wai.Handler.Warp (run)
+import Control.Monad.Reader (runReaderT)
 import Database.SQLite.Simple (open)
+import Network.Wai.Handler.Warp (run)
 import Servant.Server.Generic (genericServeT)
 
 import Lecture.Task.API (server)
 import Lecture.Task.Logic (runLogicM)
 import Lecture.Task.Repository (initializeDatabase, runRepoM)
-import Control.Monad.Reader (runReaderT)
 
 main :: IO ()
 main = do

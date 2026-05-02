@@ -1,6 +1,6 @@
-module Utils
-  ( AsText (..)
-  ) where
+module Utils (
+  AsText (..),
+) where
 
 import Data.Text (Text)
 

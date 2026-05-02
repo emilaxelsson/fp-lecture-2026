@@ -1,8 +1,7 @@
-module Lecture.Task.API
-  ( server
-  , taskApi
-  )
-where
+module Lecture.Task.API (
+  server,
+  taskApi,
+) where
 
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
@@ -13,9 +12,9 @@ import Servant.Server.Generic (AsServerT)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
 import Lecture.Task.Logic (LogicM)
-import qualified Lecture.Task.Logic as Logic
+import Lecture.Task.Logic qualified as Logic
 import Lecture.Task.Logic.Types (Task (..))
-import qualified Lecture.Task.Logic.Types as Logic
+import Lecture.Task.Logic.Types qualified as Logic
 import Utils (asText)
 
 {-
@@ -35,15 +34,21 @@ curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
 
 -}
 
+-- GET /tasks
+-- POST /tasks
+-- PUT /tasks/:taskId/state
 data TaskAPI mode = TaskAPI
-  { -- | GET /tasks
-    listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
-  , -- | POST /tasks
-    createTaskRoute :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
-  , -- | PUT /tasks/:taskId/state
-    updateTaskStateRoute :: mode :- "tasks" :> Capture "taskId" Text :> "state" :> ReqBody '[JSON] UpdateTaskStateRequest :> Put '[JSON] TaskResponse
-  , -- | Serve frontend
-    frontendRoute :: mode :- Raw
+  { listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
+  , createTaskRoute
+      :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
+  , updateTaskStateRoute
+      :: mode
+        :- "tasks"
+          :> Capture "taskId" Text
+          :> "state"
+          :> ReqBody '[JSON] UpdateTaskStateRequest
+          :> Put '[JSON] TaskResponse
+  , frontendRoute :: mode :- Raw
   }
   deriving stock (Generic)
 
@@ -93,11 +98,11 @@ listTasksHandler :: LogicM [TaskResponse]
 listTasksHandler = map toTaskResponse <$> Logic.listTasks
 
 createTaskHandler :: CreateTaskRequest -> LogicM TaskResponse
-createTaskHandler CreateTaskRequest { requestTitle, requestNotes } =
+createTaskHandler CreateTaskRequest{requestTitle, requestNotes} =
   toTaskResponse <$> Logic.createTask requestTitle requestNotes
 
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
-updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } =
+updateTaskStateHandler rawTaskId UpdateTaskStateRequest{requestState} =
   toTaskResponse <$> Logic.updateTaskState rawTaskId (fromTaskStateDto requestState)
 
 ------------------------------------------------------------------------------------------
@@ -105,7 +110,7 @@ updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } =
 ------------------------------------------------------------------------------------------
 
 toTaskResponse :: Logic.Task -> TaskResponse
-toTaskResponse Task { taskId, taskTitle, taskNotes, taskState, taskCreatedAt } =
+toTaskResponse Task{taskId, taskTitle, taskNotes, taskState, taskCreatedAt} =
   TaskResponse
     { responseId = asText taskId
     , responseTitle = asText taskTitle

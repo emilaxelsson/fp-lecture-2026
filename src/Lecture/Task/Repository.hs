@@ -1,47 +1,46 @@
-module Lecture.Task.Repository
-  ( RepoM
-  , runRepoM
-  , TaskState (..)
-  , initializeDatabase
-  , listTasks
-  , findTask
-  , insertTask
-  , updateTaskState
-  )
-where
+module Lecture.Task.Repository (
+  RepoM,
+  runRepoM,
+  TaskState (..),
+  initializeDatabase,
+  listTasks,
+  findTask,
+  insertTask,
+  updateTaskState,
+) where
 
 import Control.Exception (throwIO)
 import Control.Monad.IO.Class (MonadIO (..))
 import Control.Monad.Reader (MonadReader, ReaderT, ask, runReaderT)
-import Data.Aeson
-  ( FromJSON (parseJSON)
-  , ToJSON
-  , Value (Object)
-  , eitherDecodeStrict'
-  , encode
-  , withObject
-  , (.:?)
-  )
+import Data.Aeson (
+  FromJSON (parseJSON),
+  ToJSON,
+  Value (Object),
+  eitherDecodeStrict',
+  encode,
+  withObject,
+  (.:?),
+ )
 import Data.Text (Text)
-import qualified Data.Text.Encoding as Text
-import qualified Data.Text.Lazy as LazyText
-import qualified Data.Text.Lazy.Encoding as LazyText
+import Data.Text.Encoding qualified as Text
+import Data.Text.Lazy qualified as LazyText
+import Data.Text.Lazy.Encoding qualified as LazyText
 import Data.Time.Clock (UTCTime)
-import Database.SQLite.Simple
-  ( Connection
-  , FromRow (fromRow)
-  , Only (Only)
-  , execute
-  , execute_
-  , field
-  , query
-  , query_
-  )
+import Database.SQLite.Simple (
+  Connection,
+  FromRow (fromRow),
+  Only (Only),
+  execute,
+  execute_,
+  field,
+  query,
+  query_,
+ )
 import GHC.Generics (Generic)
 
-import Lecture.Task.Logic.Types (Task (..), TaskId)
-import qualified Lecture.Task.Logic.Types as Logic
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
+import Lecture.Task.Logic.Types (Task (..), TaskId)
+import Lecture.Task.Logic.Types qualified as Logic
 import Utils (asText)
 
 {-
@@ -51,7 +50,7 @@ sqlite3 -json tasks.db "SELECT id, doc FROM tasks"
 
 -}
 
-newtype RepoM a = RepoM { unRepoM :: ReaderT Connection IO a }
+newtype RepoM a = RepoM {unRepoM :: ReaderT Connection IO a}
   deriving newtype (Functor, Applicative, Monad, MonadIO, MonadReader Connection)
 
 runRepoM :: Connection -> RepoM a -> IO a
@@ -62,7 +61,7 @@ data TaskState
   | InProgress
   | Done
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskState      )
+  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskState)
 
 data StoredTaskDocument = StoredTaskDocument
   { storedDocumentVersion :: Int
@@ -98,20 +97,23 @@ instance FromJSON StoredTaskDocument where
       Nothing -> fromLegacy <$> parseLegacy objectValue
       Just 1 -> fromLegacy <$> parseLegacy objectValue
       Just 2 -> do
-        PrefixedFields document <- parseJSON @(PrefixedFields "storedDocument" StoredTaskDocument) (Object objectValue)
+        PrefixedFields document <-
+          parseJSON @(PrefixedFields "storedDocument" StoredTaskDocument) (Object objectValue)
         pure document
       Just version -> fail ("Unsupported stored task version: " <> show version)
-    where
-      parseLegacy objectValue = do
-        PrefixedFields legacyDocument <- parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
-        pure legacyDocument
+   where
+    parseLegacy objectValue = do
+      PrefixedFields legacyDocument <-
+        parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
+      pure legacyDocument
 
 initializeDatabase :: RepoM ()
 initializeDatabase = do
   connection <- RepoM ask
-  liftIO $ execute_
-    connection
-    "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
+  liftIO $
+    execute_
+      connection
+      "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
 
 listTasks :: RepoM [Task]
 listTasks = do
@@ -122,7 +124,9 @@ listTasks = do
 findTask :: TaskId -> RepoM (Maybe Task)
 findTask persistedTaskId = do
   connection <- RepoM ask
-  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+  rows <-
+    liftIO $
+      query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
   case rows of
     [] -> pure Nothing
     row : _ -> liftIO $ Just <$> hydrateRow row
@@ -140,12 +144,14 @@ insertTask task = do
 updateTaskState :: TaskId -> Logic.TaskState -> RepoM (Maybe Task)
 updateTaskState persistedTaskId nextState = do
   connection <- ask
-  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+  rows <-
+    liftIO $
+      query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
   case rows of
     [] -> pure Nothing
     row : _ -> liftIO $ do
       document <- decodeTaskRowDocument row
-      let updatedDocument = document { storedDocumentState = toStoredTaskState nextState }
+      let updatedDocument = document{storedDocumentState = toStoredTaskState nextState}
       execute
         connection
         "UPDATE tasks SET doc = ? WHERE id = ?"
@@ -159,7 +165,7 @@ updateTaskState persistedTaskId nextState = do
 ------------------------------------------------------------------------------------------
 
 toStoredTaskDocument :: Task -> StoredTaskDocument
-toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
+toStoredTaskDocument Task{taskTitle, taskNotes, taskState, taskCreatedAt} =
   StoredTaskDocument
     { storedDocumentVersion = 2
     , storedDocumentTitle = asText taskTitle
@@ -169,14 +175,21 @@ toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
     }
 
 fromStoredTaskDocument :: TaskId -> StoredTaskDocument -> Task
-fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle, storedDocumentNotes, storedDocumentState, storedDocumentCreatedAt } =
-  Logic.Task
-    { taskId = persistedTaskId
-    , taskTitle = Logic.TaskTitle storedDocumentTitle
-    , taskNotes = Logic.TaskNotes <$> storedDocumentNotes
-    , taskState = fromStoredTaskState storedDocumentState
-    , taskCreatedAt = storedDocumentCreatedAt
-    }
+fromStoredTaskDocument
+  persistedTaskId
+  StoredTaskDocument
+    { storedDocumentTitle
+    , storedDocumentNotes
+    , storedDocumentState
+    , storedDocumentCreatedAt
+    } =
+    Logic.Task
+      { taskId = persistedTaskId
+      , taskTitle = Logic.TaskTitle storedDocumentTitle
+      , taskNotes = Logic.TaskNotes <$> storedDocumentNotes
+      , taskState = fromStoredTaskState storedDocumentState
+      , taskCreatedAt = storedDocumentCreatedAt
+      }
 
 hydrateRow :: TaskRow -> IO Task
 hydrateRow row =

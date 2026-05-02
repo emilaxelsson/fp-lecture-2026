@@ -1,0 +1,14 @@
+# Based on defaults generated using
+# fourmolu --print-defaults > fourmolu.yaml
+
+indentation: 2
+column-limit: 95
+
+# Styling of arrows in type signatures (choices: trailing, leading, or leading-args)
+function-arrows: leading
+
+# How to place commas in multi-line lists, records, etc. (choices: leading or trailing)
+comma-style: leading
+
+fixities: []
+reexports: []

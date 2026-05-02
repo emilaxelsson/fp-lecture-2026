@@ -1,31 +1,30 @@
-module Lecture.Task.Logic.Types
-  ( Task (..)
-  , TaskId (..)
-  , TaskNotes (..)
-  , TaskState (..)
-  , TaskTitle (..)
-  , DomainError (..)
-  , parseTaskId
-  )
-where
+module Lecture.Task.Logic.Types (
+  Task (..),
+  TaskId (..),
+  TaskNotes (..),
+  TaskState (..),
+  TaskTitle (..),
+  DomainError (..),
+  parseTaskId,
+) where
 
 import Control.Exception (Exception (..))
 import Data.Text (Text)
-import qualified Data.Text as Text
+import Data.Text qualified as Text
 import Data.Time.Clock (UTCTime)
 import Data.UUID (UUID)
-import qualified Data.UUID as UUID
+import Data.UUID qualified as UUID
 
 import Utils (AsText (..))
 
-newtype TaskId = TaskId { unTaskId :: UUID }
+newtype TaskId = TaskId {unTaskId :: UUID}
   deriving stock (Eq, Ord, Show)
 
-newtype TaskTitle = TaskTitle { unTaskTitle :: Text }
+newtype TaskTitle = TaskTitle {unTaskTitle :: Text}
   deriving stock (Eq, Show)
   deriving newtype (AsText)
 
-newtype TaskNotes = TaskNotes { unTaskNotes :: Text }
+newtype TaskNotes = TaskNotes {unTaskNotes :: Text}
   deriving stock (Eq, Show)
   deriving newtype (AsText)
 
@@ -48,8 +47,8 @@ data Task = Task
   deriving stock (Eq, Show)
 
 data DomainError
-  = InvalidTaskTitle { errorMessage :: Text }
-  | InvalidTaskId { errorMessage :: Text }
+  = InvalidTaskTitle {errorMessage :: Text}
+  | InvalidTaskId {errorMessage :: Text}
   deriving stock (Eq, Show)
 
 instance Exception DomainError where
