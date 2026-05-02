@@ -137,6 +137,37 @@
         margin-bottom: 10px;
       }
 
+      .toolbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .view-switch {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.58);
+        padding: 2px;
+      }
+
+      .view-button {
+        border: 0;
+        border-radius: 999px;
+        padding: 8px 12px;
+        background: transparent;
+        color: var(--muted);
+      }
+
+      .view-button:hover {
+        background: rgba(31, 111, 95, 0.12);
+      }
+
+      .view-button.active {
+        background: var(--accent);
+        color: white;
+      }
+
       .message {
         min-height: 1.1em;
         color: var(--muted);
@@ -290,6 +321,10 @@
           align-items: stretch;
         }
 
+        .toolbar-actions {
+          justify-content: space-between;
+        }
+
         .item-list-head {
           display: none;
         }
@@ -349,8 +384,14 @@
         </div>
 
         <div class="toolbar">
-          <h2>Current items</h2>
-          <button id="refresh-button" type="button">Refresh</button>
+          <h2 id="list-title">Current items</h2>
+          <div class="toolbar-actions">
+            <div class="view-switch" role="group" aria-label="Switch list mode">
+              <button id="view-all-button" class="view-button active" type="button">Full list</button>
+              <button id="view-agenda-button" class="view-button" type="button">Agenda</button>
+            </div>
+            <button id="refresh-button" type="button">Refresh</button>
+          </div>
         </div>
 
         <div class="item-grid" id="item-list"></div>
@@ -370,8 +411,12 @@
       const taskSubmitButton = document.getElementById('task-submit-button');
       const reminderSubmitButton = document.getElementById('reminder-submit-button');
       const refreshButton = document.getElementById('refresh-button');
+      const viewAllButton = document.getElementById('view-all-button');
+      const viewAgendaButton = document.getElementById('view-agenda-button');
+      const listTitle = document.getElementById('list-title');
       const taskFormMessage = document.getElementById('task-form-message');
       const reminderFormMessage = document.getElementById('reminder-form-message');
+      let currentView = 'all';
 
       function setMessage(node, text, isError = false) {
         node.textContent = text;
@@ -396,9 +441,13 @@
         return option ? option.label : value;
       }
 
-      function renderItems(items) {
+      function renderItems(items, preserveOrder = false) {
         if (items.length === 0) {
-          itemList.innerHTML = '<div class="empty">No items yet. Create a task or reminder to get started.</div>';
+          if (currentView === 'agenda') {
+            itemList.innerHTML = '<div class="empty">No agenda items for today.</div>';
+          } else {
+            itemList.innerHTML = '<div class="empty">No items yet. Create a task or reminder to get started.</div>';
+          }
           return;
         }
 
@@ -411,14 +460,17 @@
           </div>
         `;
 
-        items
-          .slice()
-          .sort((left, right) => {
-            const leftTime = new Date(left.contents.createdAt || left.contents.deadline).getTime();
-            const rightTime = new Date(right.contents.createdAt || right.contents.deadline).getTime();
-            return rightTime - leftTime;
-          })
-          .forEach(item => {
+        const renderedItems = preserveOrder
+          ? items
+          : items
+              .slice()
+              .sort((left, right) => {
+                const leftTime = new Date(left.contents.createdAt || left.contents.deadline).getTime();
+                const rightTime = new Date(right.contents.createdAt || right.contents.deadline).getTime();
+                return rightTime - leftTime;
+              });
+
+        renderedItems.forEach(item => {
             const card = document.createElement('article');
             if (item.tag === 'task' && item.contents) {
               const task = item.contents;
@@ -476,18 +528,38 @@
           });
       }
 
+      function applyViewState() {
+        const inAgenda = currentView === 'agenda';
+        listTitle.textContent = inAgenda ? 'Current agenda' : 'Current items';
+        viewAllButton.classList.toggle('active', !inAgenda);
+        viewAgendaButton.classList.toggle('active', inAgenda);
+      }
+
       async function loadItems() {
+        const endpoint = currentView === 'agenda' ? '/items/agenda' : '/items';
+        const preserveOrder = currentView === 'agenda';
+
         try {
-          const response = await fetch('/items');
+          const response = await fetch(endpoint);
           if (!response.ok) {
             throw new Error(`Request failed with status ${response.status}`);
           }
 
           const items = await response.json();
-          renderItems(items);
+          renderItems(items, preserveOrder);
         } catch (error) {
           itemList.innerHTML = '<div class="empty">Could not load items.</div>';
         }
+      }
+
+      async function setView(nextView) {
+        if (nextView !== 'all' && nextView !== 'agenda') {
+          return;
+        }
+
+        currentView = nextView;
+        applyViewState();
+        await loadItems();
       }
 
       async function createTask(event) {
@@ -592,6 +664,9 @@
       createTaskForm.addEventListener('submit', createTask);
       createReminderForm.addEventListener('submit', createReminder);
       refreshButton.addEventListener('click', loadItems);
+      viewAllButton.addEventListener('click', () => setView('all'));
+      viewAgendaButton.addEventListener('click', () => setView('agenda'));
+      applyViewState();
       loadItems();
     </script>
   </body>
