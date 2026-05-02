@@ -40,19 +40,19 @@ data TaskState
   deriving stock (Eq, Show, Enum, Bounded)
 
 data Task = Task
-  { taskId :: ItemId
-  , taskTitle :: ItemTitle
-  , taskNotes :: Maybe TaskNotes
-  , taskState :: TaskState
-  , taskCreatedAt :: UTCTime
+  { id :: ItemId
+  , title :: ItemTitle
+  , notes :: Maybe TaskNotes
+  , state :: TaskState
+  , createdAt :: UTCTime
   }
   deriving stock (Eq, Show)
 
 data Reminder = Reminder
-  { reminderId :: ItemId
-  , reminderTitle :: ItemTitle
-  , reminderDeadline :: UTCTime
-  , reminderCreatedAt :: UTCTime
+  { id :: ItemId
+  , title :: ItemTitle
+  , deadline :: UTCTime
+  , createdAt :: UTCTime
   }
   deriving stock (Eq, Show)
 

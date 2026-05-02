@@ -135,7 +135,7 @@ findTask persistedTaskId = do
     row : _ -> liftIO $ Just <$> hydrateTaskRow row
 
 insertTask :: Task -> RepoM Task
-insertTask task@Task{taskId = persistedTaskId} = do
+insertTask task@Task{id = persistedTaskId} = do
   connection <- RepoM ask
   liftIO $ do
     execute
@@ -145,7 +145,7 @@ insertTask task@Task{taskId = persistedTaskId} = do
     pure task
 
 insertReminder :: Reminder -> RepoM Reminder
-insertReminder reminder@Reminder{reminderId = persistedReminderId} = do
+insertReminder reminder@Reminder{id = persistedReminderId} = do
   connection <- RepoM ask
   liftIO $ do
     execute
@@ -183,12 +183,12 @@ updateTaskState persistedTaskId nextState = do
 ------------------------------------------------------------------------------------------
 
 toStoredTaskDocument :: Task -> StoredTaskDocument
-toStoredTaskDocument Task{taskTitle, taskNotes, taskState, taskCreatedAt} =
+toStoredTaskDocument Task{title, notes, state, createdAt} =
   StoredTaskDocument
-    { storedDocumentTitle = asText taskTitle
-    , storedDocumentNotes = asText <$> taskNotes
-    , storedDocumentState = toStoredTaskState taskState
-    , storedDocumentCreatedAt = taskCreatedAt
+    { storedDocumentTitle = asText title
+    , storedDocumentNotes = asText <$> notes
+    , storedDocumentState = toStoredTaskState state
+    , storedDocumentCreatedAt = createdAt
     }
 
 fromStoredTaskDocument :: ItemId -> StoredTaskDocument -> Task
@@ -201,19 +201,19 @@ fromStoredTaskDocument
     , storedDocumentCreatedAt
     } =
     Logic.Task
-      { taskId = persistedTaskId
-      , taskTitle = Logic.ItemTitle storedDocumentTitle
-      , taskNotes = Logic.TaskNotes <$> storedDocumentNotes
-      , taskState = fromStoredTaskState storedDocumentState
-      , taskCreatedAt = storedDocumentCreatedAt
+      { id = persistedTaskId
+      , title = Logic.ItemTitle storedDocumentTitle
+      , notes = Logic.TaskNotes <$> storedDocumentNotes
+      , state = fromStoredTaskState storedDocumentState
+      , createdAt = storedDocumentCreatedAt
       }
 
 toStoredReminderDocument :: Reminder -> StoredReminderDocument
-toStoredReminderDocument Reminder{reminderTitle, reminderDeadline, reminderCreatedAt} =
+toStoredReminderDocument Reminder{title, deadline, createdAt} =
   StoredReminderDocument
-    { storedReminderTitle = asText reminderTitle
-    , storedReminderDeadline = reminderDeadline
-    , storedReminderCreatedAt = reminderCreatedAt
+    { storedReminderTitle = asText title
+    , storedReminderDeadline = deadline
+    , storedReminderCreatedAt = createdAt
     }
 
 fromStoredReminderDocument :: ItemId -> StoredReminderDocument -> Reminder
@@ -225,10 +225,10 @@ fromStoredReminderDocument
     , storedReminderCreatedAt
     } =
     Logic.Reminder
-      { reminderId = persistedReminderId
-      , reminderTitle = Logic.ItemTitle storedReminderTitle
-      , reminderDeadline = storedReminderDeadline
-      , reminderCreatedAt = storedReminderCreatedAt
+      { id = persistedReminderId
+      , title = Logic.ItemTitle storedReminderTitle
+      , deadline = storedReminderDeadline
+      , createdAt = storedReminderCreatedAt
       }
 
 hydrateItemRow :: ItemRow -> IO Item

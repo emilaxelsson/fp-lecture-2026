@@ -3,6 +3,8 @@ module Lecture.Task.API (
   taskApi,
 ) where
 
+import Prelude hiding (id)
+
 import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
@@ -182,22 +184,22 @@ toItemResponse (TaskItem task) = ItemTask (toTaskResponse task)
 toItemResponse (ReminderItem reminder) = ItemReminder (toReminderResponse reminder)
 
 toTaskResponse :: Logic.Task -> TaskResponse
-toTaskResponse Task{taskId, taskTitle, taskNotes, taskState, taskCreatedAt} =
+toTaskResponse Task{id, title, notes, state, createdAt} =
   TaskResponse
-    { id = asText taskId
-    , title = asText taskTitle
-    , notes = asText <$> taskNotes
-    , state = toTaskStateDto taskState
-    , createdAt = taskCreatedAt
+    { id = asText id
+    , title = asText title
+    , notes = asText <$> notes
+    , state = toTaskStateDto state
+    , createdAt = createdAt
     }
 
 toReminderResponse :: Logic.Reminder -> ReminderResponse
-toReminderResponse Reminder{reminderId, reminderTitle, reminderDeadline, reminderCreatedAt} =
+toReminderResponse Reminder{id, title, deadline, createdAt} =
   ReminderResponse
-    { id = asText reminderId
-    , title = asText reminderTitle
-    , deadline = reminderDeadline
-    , createdAt = reminderCreatedAt
+    { id = asText id
+    , title = asText title
+    , deadline = deadline
+    , createdAt = createdAt
     }
 
 toTaskStateDto :: Logic.TaskState -> TaskStateDto

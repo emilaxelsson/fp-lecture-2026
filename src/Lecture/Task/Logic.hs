@@ -53,11 +53,11 @@ createTask rawTitle rawNotes = do
   newUuid <- liftIO UUID.nextRandom
   let task =
         Task
-          { taskId = ItemId newUuid
-          , taskTitle = validatedTitle
-          , taskNotes = normalizeNotes rawNotes
-          , taskState = Todo
-          , taskCreatedAt = createdAt
+          { id = ItemId newUuid
+          , title = validatedTitle
+          , notes = normalizeNotes rawNotes
+          , state = Todo
+          , createdAt = createdAt
           }
   liftRepo $ Repository.insertTask task
 
@@ -69,10 +69,10 @@ createReminder rawTitle reminderDeadline = do
   liftRepo $
     Repository.insertReminder
       Reminder
-        { reminderId = ItemId newUuid
-        , reminderTitle = validatedTitle
-        , reminderDeadline = reminderDeadline
-        , reminderCreatedAt = createdAt
+        { id = ItemId newUuid
+        , title = validatedTitle
+        , deadline = reminderDeadline
+        , createdAt = createdAt
         }
 
 updateTaskState :: ItemId -> TaskState -> LogicM Task
@@ -88,15 +88,15 @@ agendaView items = do
   return $ take 10 $ reminders ++ tasks
  where
   isDueReminder (TaskItem _) = return False
-  isDueReminder (ReminderItem (Reminder{reminderDeadline})) = do
+  isDueReminder (ReminderItem (Reminder{deadline = dl})) = do
     now <- getCurrentTime
-    return $ utctDay reminderDeadline == utctDay now
+    return $ utctDay dl == utctDay now
 
   isNotDoneTask (ReminderItem _) = False
-  isNotDoneTask (TaskItem (Task{taskState})) = taskState /= Done
+  isNotDoneTask (TaskItem (Task{state})) = state /= Done
 
   deadline (TaskItem _) = Nothing
-  deadline (ReminderItem (Reminder{reminderDeadline})) = Just reminderDeadline
+  deadline (ReminderItem (Reminder{deadline = dl})) = Just dl
 
 -- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. This is
 -- a bit like cheating, because `LogicM` should ideally not know about `ServerError`s, but
