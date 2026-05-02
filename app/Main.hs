@@ -1,7 +1,7 @@
 module Main where
 
 import Control.Monad.Reader (runReaderT)
-import qualified Data.Text as Text
+import Data.Text qualified as Text
 import Database.SQLite.Simple (open, setTrace)
 import Network.Wai.Handler.Warp (run)
 import Servant.Server.Generic (genericServeT)

@@ -16,15 +16,10 @@ import Control.Exception (throwIO)
 import Control.Monad.IO.Class (MonadIO (..))
 import Control.Monad.Reader (MonadReader, ReaderT, ask, runReaderT)
 import Data.Aeson (
-  FromJSON (parseJSON),
+  FromJSON,
   ToJSON,
-  Value (Object),
   eitherDecodeStrict',
   encode,
-  withObject,
-  (.!=),
-  (.:),
-  (.:?),
  )
 import Data.Text (Text)
 import Data.Text.Encoding qualified as Text
@@ -72,32 +67,21 @@ data TaskState
   deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskState)
 
 data StoredTaskDocument = StoredTaskDocument
-  { storedDocumentVersion :: Int
-  , storedDocumentTitle :: Text
+  { storedDocumentTitle :: Text
   , storedDocumentNotes :: Maybe Text
   , storedDocumentState :: TaskState
   , storedDocumentCreatedAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via (PrefixedFields "storedDocument" StoredTaskDocument)
-
-data StoredTaskDocumentV1 = StoredTaskDocumentV1
-  { storedLegacyTitle :: Text
-  , storedLegacyNotes :: Maybe Text
-  , storedLegacyIsCompleted :: Bool
-  , storedLegacyCreatedAt :: UTCTime
-  }
-  deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via (PrefixedFields "storedLegacy" StoredTaskDocumentV1)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "storedDocument" StoredTaskDocument)
 
 data StoredReminderDocument = StoredReminderDocument
-  { storedReminderVersion :: Int
-  , storedReminderTitle :: Text
+  { storedReminderTitle :: Text
   , storedReminderDeadline :: UTCTime
   , storedReminderCreatedAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via (PrefixedFields "storedReminder" StoredReminderDocument)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "storedReminder" StoredReminderDocument)
 
 data ItemRow = ItemRow
   { rowId :: Text
@@ -107,48 +91,6 @@ data ItemRow = ItemRow
 
 instance FromRow ItemRow where
   fromRow = ItemRow <$> field <*> field <*> field
-
-instance FromJSON StoredTaskDocument where
-  parseJSON = withObject "StoredTaskDocument" $ \objectValue -> do
-    maybeVersion <- objectValue .:? "version"
-    case maybeVersion :: Maybe Int of
-      Nothing -> fromLegacy <$> parseLegacy objectValue
-      Just 1 -> fromLegacy <$> parseLegacy objectValue
-      Just 2 -> do
-        PrefixedFields document <-
-          parseJSON @(PrefixedFields "storedDocument" StoredTaskDocument) (Object objectValue)
-        pure document
-      Just version -> fail ("Unsupported stored task version: " <> show version)
-   where
-    parseLegacy objectValue = do
-      PrefixedFields legacyDocument <-
-        parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
-      pure legacyDocument
-
-instance FromJSON StoredReminderDocument where
-  parseJSON = withObject "StoredReminderDocument" $ \objectValue -> do
-    version <- objectValue .:? "version" .!= 1
-    deadline <- objectValue .: "deadline"
-    title <- objectValue .:? "title" .!= "Reminder"
-    createdAt <- objectValue .:? "createdAt" .!= deadline
-    case version :: Int of
-      1 ->
-        pure
-          StoredReminderDocument
-            { storedReminderVersion = 2
-            , storedReminderTitle = title
-            , storedReminderDeadline = deadline
-            , storedReminderCreatedAt = createdAt
-            }
-      2 ->
-        pure
-          StoredReminderDocument
-            { storedReminderVersion = 2
-            , storedReminderTitle = title
-            , storedReminderDeadline = deadline
-            , storedReminderCreatedAt = createdAt
-            }
-      unsupportedVersion -> fail ("Unsupported stored reminder version: " <> show unsupportedVersion)
 
 initializeDatabase :: RepoM ()
 initializeDatabase = do
@@ -243,8 +185,7 @@ updateTaskState persistedTaskId nextState = do
 toStoredTaskDocument :: Task -> StoredTaskDocument
 toStoredTaskDocument Task{taskTitle, taskNotes, taskState, taskCreatedAt} =
   StoredTaskDocument
-    { storedDocumentVersion = 2
-    , storedDocumentTitle = asText taskTitle
+    { storedDocumentTitle = asText taskTitle
     , storedDocumentNotes = asText <$> taskNotes
     , storedDocumentState = toStoredTaskState taskState
     , storedDocumentCreatedAt = taskCreatedAt
@@ -270,8 +211,7 @@ fromStoredTaskDocument
 toStoredReminderDocument :: Reminder -> StoredReminderDocument
 toStoredReminderDocument Reminder{reminderTitle, reminderDeadline, reminderCreatedAt} =
   StoredReminderDocument
-    { storedReminderVersion = 2
-    , storedReminderTitle = asText reminderTitle
+    { storedReminderTitle = asText reminderTitle
     , storedReminderDeadline = reminderDeadline
     , storedReminderCreatedAt = reminderCreatedAt
     }
@@ -323,16 +263,6 @@ decodeReminderRowDocument row =
     Left decodeError ->
       throwIO $ userError $ "Could not decode reminder document: " <> decodeError
     Right document -> pure document
-
-fromLegacy :: StoredTaskDocumentV1 -> StoredTaskDocument
-fromLegacy legacyDocument =
-  StoredTaskDocument
-    { storedDocumentVersion = 2
-    , storedDocumentTitle = storedLegacyTitle legacyDocument
-    , storedDocumentNotes = storedLegacyNotes legacyDocument
-    , storedDocumentState = if storedLegacyIsCompleted legacyDocument then Done else Todo
-    , storedDocumentCreatedAt = storedLegacyCreatedAt legacyDocument
-    }
 
 toStoredTaskState :: Logic.TaskState -> TaskState
 toStoredTaskState Logic.Todo = Todo
