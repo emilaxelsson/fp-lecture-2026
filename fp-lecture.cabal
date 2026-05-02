@@ -15,8 +15,9 @@ library
   exposed-modules:
       JsonUtils
       Lecture.Task.API
-      Lecture.Task.App
       Lecture.Task.Logic
+      Lecture.Task.Logic.Types
+      Lecture.Task.Persistence
       Lecture.Task.Repository
       Utils
   other-modules:

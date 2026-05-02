@@ -1,206 +1,50 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE DeriveGeneric #-}
-{-# LANGUAGE DerivingVia #-}
-{-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
 
 module Lecture.Task.Repository
-  ( TaskState (..)
-  , initializeDatabase
-  , listTasks
-  , findTask
-  , insertTask
-  , updateTaskState
+  ( RepositoryM (..)
+  , runRepositoryM
+  , MonadRepository (..)
+  , TaskRepository (..)
   )
 where
 
-import Control.Exception (throwIO)
-import Data.Aeson
-  ( FromJSON (parseJSON)
-  , ToJSON
-  , Value (Object)
-  , eitherDecodeStrict'
-  , encode
-  , withObject
-  , (.:?)
-  )
-import Data.Text (Text)
-import qualified Data.Text as Text
-import qualified Data.Text.Encoding as Text
-import qualified Data.Text.Lazy as LazyText
-import qualified Data.Text.Lazy.Encoding as LazyText
-import Data.Time.Clock (UTCTime)
-import Database.SQLite.Simple
-  ( Connection
-  , FromRow (fromRow)
-  , Only (Only)
-  , execute
-  , execute_
-  , field
-  , query
-  , query_
-  )
-import GHC.Generics (Generic)
+import Control.Monad.Error.Class (MonadError)
+import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Reader (MonadIO, MonadReader, ReaderT, ask, runReaderT)
+import Servant (Handler, ServerError)
 
-import Lecture.Task.Logic (Task (..), TaskId, DomainError)
-import qualified Lecture.Task.Logic as Logic
-import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
-import Utils (asText)
+import Lecture.Task.Logic.Types
 
-{-
+class MonadIO m => MonadRepository m where
+  listTasks :: m [Task]
+  insertTask :: Task -> m Task
+  updateTaskState :: TaskId -> TaskState -> m (Maybe Task)
 
-# List tasks
-sqlite3 -json tasks.db "SELECT id, doc FROM tasks"
-
--}
-
-data TaskState
-  = Todo
-  | InProgress
-  | Done
-  deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskState      )
-
-data StoredTaskDocument = StoredTaskDocument
-  { storedDocumentVersion :: Int
-  , storedDocumentTitle :: Text
-  , storedDocumentNotes :: Maybe Text
-  , storedDocumentState :: TaskState
-  , storedDocumentCreatedAt :: UTCTime
-  }
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via (PrefixedFields "storedDocument" StoredTaskDocument)
-
-data StoredTaskDocumentV1 = StoredTaskDocumentV1
-  { storedLegacyTitle :: Text
-  , storedLegacyNotes :: Maybe Text
-  , storedLegacyIsCompleted :: Bool
-  , storedLegacyCreatedAt :: UTCTime
-  }
-  deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via (PrefixedFields "storedLegacy" StoredTaskDocumentV1)
-
-data TaskRow = TaskRow
-  { rowId :: Text
-  , rowDocument :: Text
+data TaskRepository m = TaskRepository
+  { listTasksAction :: m [Task]
+  , findTaskAction :: TaskId -> m (Maybe Task)
+  , insertTaskAction :: Task -> m Task
+  , updateTaskStateAction :: TaskId -> TaskState -> m (Maybe Task)
   }
 
-instance FromRow TaskRow where
-  fromRow = TaskRow <$> field <*> field
+-- The `MonadError ServerError` instance leaks the fact that we're using Servant's
+-- `Handler` under the hood. But this allows us to use a simpler monad stack.
+newtype RepositoryM a = RepositoryM { unRepositoryM :: ReaderT (TaskRepository IO) Handler a }
+  deriving newtype (Applicative, Functor, Monad, MonadError ServerError, MonadIO, MonadReader (TaskRepository IO))
 
-instance FromJSON StoredTaskDocument where
-  parseJSON = withObject "StoredTaskDocument" $ \objectValue -> do
-    maybeVersion <- objectValue .:? "version"
-    case maybeVersion :: Maybe Int of
-      Nothing -> fromLegacy <$> parseLegacy objectValue
-      Just 1 -> fromLegacy <$> parseLegacy objectValue
-      Just 2 -> do
-        PrefixedFields document <- parseJSON @(PrefixedFields "storedDocument" StoredTaskDocument) (Object objectValue)
-        pure document
-      Just version -> fail ("Unsupported stored task version: " <> show version)
-    where
-      parseLegacy objectValue = do
-        PrefixedFields legacyDocument <- parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
-        pure legacyDocument
+instance MonadRepository RepositoryM where
+  listTasks = do
+    TaskRepository {listTasksAction} <- ask
+    liftIO listTasksAction
 
-initializeDatabase :: Connection -> IO ()
-initializeDatabase connection =
-  execute_
-    connection
-    "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
+  insertTask task = do
+    TaskRepository {insertTaskAction} <- ask
+    liftIO $ insertTaskAction task
 
-toStoredTaskDocument :: Task -> StoredTaskDocument
-toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
-  StoredTaskDocument
-    { storedDocumentVersion = 2
-    , storedDocumentTitle = asText taskTitle
-    , storedDocumentNotes = asText <$> taskNotes
-    , storedDocumentState = toStoredTaskState taskState
-    , storedDocumentCreatedAt = taskCreatedAt
-    }
+  updateTaskState taskId nextState = do
+    TaskRepository {updateTaskStateAction} <- ask
+    liftIO $ updateTaskStateAction taskId nextState
 
-fromStoredTaskDocument :: TaskId -> StoredTaskDocument -> Either DomainError Task
-fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle, storedDocumentNotes, storedDocumentState, storedDocumentCreatedAt } =
-  pure $ Logic.Task
-    persistedTaskId
-    (Logic.TaskTitle storedDocumentTitle)
-    (Logic.TaskNotes <$> storedDocumentNotes)
-    (fromStoredTaskState storedDocumentState)
-    storedDocumentCreatedAt
-
-decodeStoredTaskDocument :: Text -> Either String StoredTaskDocument
-decodeStoredTaskDocument = eitherDecodeStrict' . Text.encodeUtf8
-
-listTasks :: Connection -> IO [Task]
-listTasks connection = do
-  rows <- query_ connection "SELECT id, doc FROM tasks ORDER BY id"
-  mapM hydrateRow rows
-
-findTask :: Connection -> TaskId -> IO (Maybe Task)
-findTask connection persistedTaskId = do
-  rows <- query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
-  case rows of
-    [] -> pure Nothing
-    row : _ -> Just <$> hydrateRow row
-
-insertTask :: Connection -> Task -> IO Task
-insertTask connection task = do
-  execute
-    connection
-    "INSERT INTO tasks (id, doc) VALUES (?, ?)"
-    (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
-  pure task
-
-updateTaskState :: Connection -> TaskId -> Logic.TaskState -> IO (Maybe Task)
-updateTaskState connection persistedTaskId nextState = do
-  existingTask <- findTask connection persistedTaskId
-  case existingTask of
-    Nothing -> pure Nothing
-    Just task -> do
-      let updatedTask = Logic.setTaskState nextState task
-      execute
-        connection
-        "UPDATE tasks SET doc = ? WHERE id = ?"
-        ( encodeStoredTaskDocumentText (toStoredTaskDocument updatedTask)
-        , asText persistedTaskId
-        )
-      pure (Just updatedTask)
-
-hydrateRow :: TaskRow -> IO Task
-hydrateRow row =
-  case Logic.parseTaskId (rowId row) of
-    Left domainError -> throwIO (userError (Text.unpack (Logic.errorMessage domainError)))
-    Right persistedTaskId ->
-      case decodeStoredTaskDocument (rowDocument row) of
-        Left decodeError ->
-          throwIO (userError ("Could not decode task document: " <> decodeError))
-        Right document ->
-          case fromStoredTaskDocument persistedTaskId document of
-            Left domainError -> throwIO (userError (Text.unpack (Logic.errorMessage domainError)))
-            Right task -> pure task
-
-fromLegacy :: StoredTaskDocumentV1 -> StoredTaskDocument
-fromLegacy legacyDocument =
-  StoredTaskDocument
-    { storedDocumentVersion = 2
-    , storedDocumentTitle = storedLegacyTitle legacyDocument
-    , storedDocumentNotes = storedLegacyNotes legacyDocument
-    , storedDocumentState = if storedLegacyIsCompleted legacyDocument then Done else Todo
-    , storedDocumentCreatedAt = storedLegacyCreatedAt legacyDocument
-    }
-
-toStoredTaskState :: Logic.TaskState -> TaskState
-toStoredTaskState Logic.Todo = Todo
-toStoredTaskState Logic.InProgress = InProgress
-toStoredTaskState Logic.Done = Done
-
-fromStoredTaskState :: TaskState -> Logic.TaskState
-fromStoredTaskState Todo = Logic.Todo
-fromStoredTaskState InProgress = Logic.InProgress
-fromStoredTaskState Done = Logic.Done
-
-encodeStoredTaskDocumentText :: StoredTaskDocument -> Text
-encodeStoredTaskDocumentText =
-  LazyText.toStrict
-    . LazyText.decodeUtf8
-    . encode
+runRepositoryM :: TaskRepository IO -> RepositoryM a -> Handler a
+runRepositoryM env app = runReaderT (unRepositoryM app) env

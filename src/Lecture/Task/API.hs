@@ -18,10 +18,11 @@ import GHC.Generics (Generic)
 import Servant
 import Servant.Server.Generic (AsServerT)
 
-import JsonUtils
-import Lecture.Task.App
-import Lecture.Task.Logic (Task (..))
+import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
+import Lecture.Task.Logic (LogicM)
 import qualified Lecture.Task.Logic as Logic
+import Lecture.Task.Logic.Types (Task (..))
+import qualified Lecture.Task.Logic.Types as Logic
 import Utils (asText)
 
 {-
@@ -86,7 +87,7 @@ data TaskResponse = TaskResponse
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedFields "response" TaskResponse)
 
-server :: TaskAPI (AsServerT AppM)
+server :: TaskAPI (AsServerT LogicM)
 server =
   TaskAPI
     { listTasksRoute = listTasksHandler
@@ -95,24 +96,16 @@ server =
     , frontendRoute = serveDirectoryWebApp "static"
     }
 
-listTasksHandler :: AppM [TaskResponse]
-listTasksHandler =
-  map toTaskResponse <$> Logic.listTasks
+listTasksHandler :: LogicM [TaskResponse]
+listTasksHandler = map toTaskResponse <$> Logic.listTasks
 
-createTaskHandler :: CreateTaskRequest -> AppM TaskResponse
-createTaskHandler CreateTaskRequest { requestTitle, requestNotes } = do
-  persistedTask <- Logic.createTask requestTitle requestNotes >>= either throwDomainError pure
-  pure (toTaskResponse persistedTask)
+createTaskHandler :: CreateTaskRequest -> LogicM TaskResponse
+createTaskHandler CreateTaskRequest { requestTitle, requestNotes } =
+  toTaskResponse <$> Logic.createTask requestTitle requestNotes
 
-updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> AppM TaskResponse
-updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } = do
-  maybeTask <-
-    Logic.updateTaskState rawTaskId (fromTaskStateDto requestState)
-      >>= either throwDomainError pure
-
-  case maybeTask of
-    Nothing -> throwError err404
-    Just task -> pure (toTaskResponse task)
+updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
+updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } =
+  toTaskResponse <$> Logic.updateTaskState rawTaskId (fromTaskStateDto requestState)
 
 toTaskResponse :: Logic.Task -> TaskResponse
 toTaskResponse Task { taskId, taskTitle, taskNotes, taskState, taskCreatedAt } =

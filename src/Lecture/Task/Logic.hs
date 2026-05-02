@@ -2,94 +2,66 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lecture.Task.Logic
-  ( DomainError (..)
-  , MonadRepository (..)
-  , Task (..)
-  , TaskId (..)
-  , TaskNotes (..)
-  , TaskState (..)
-  , TaskTitle (..)
+  ( LogicM
+  , runLogicM
   , listTasks
   , createTask
   , updateTaskState
+  , throwDomainError
   , setTaskState
   , parseTaskId
   )
 where
 
+import Control.Monad.Except (MonadError, throwError)
+import Control.Monad.IO.Class (MonadIO (..))
+import Data.ByteString.Lazy (fromStrict)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Data.Time.Clock (UTCTime)
-import Data.UUID (UUID)
+import Data.Text.Encoding (encodeUtf8)
+import Data.Time.Clock (getCurrentTime)
 import qualified Data.UUID as UUID
+import qualified Data.UUID.V4 as UUID
+import Servant (ServerError, err400, errBody)
 
-import Utils (AsText (..))
+import Lecture.Task.Repository (RepositoryM)
+import qualified Lecture.Task.Repository as Repository
+import Lecture.Task.Logic.Types
 
-newtype TaskId = TaskId { unTaskId :: UUID }
-  deriving stock (Eq, Ord, Show)
+newtype LogicM a = LogicM { runLogicM :: RepositoryM a }
+  deriving newtype (Applicative, Functor, Monad, MonadError ServerError, MonadIO)
 
-newtype TaskTitle = TaskTitle { unTaskTitle :: Text }
-  deriving stock (Eq, Show)
-  deriving newtype (AsText)
+listTasks :: LogicM [Task]
+listTasks = LogicM $ Repository.listTasks
 
-newtype TaskNotes = TaskNotes { unTaskNotes :: Text }
-  deriving stock (Eq, Show)
-  deriving newtype (AsText)
+createTask :: Text -> Maybe Text -> LogicM Task
+createTask rawTitle rawNotes = LogicM $ do
+  validatedTitle <- either throwDomainError pure (mkTaskTitle rawTitle)
+  createdAt <- liftIO getCurrentTime
+  newUuid <- liftIO UUID.nextRandom
+  let task = Task
+        { taskId = TaskId newUuid
+        , taskTitle = validatedTitle
+        , taskNotes = normalizeNotes rawNotes
+        , taskState = Todo
+        , taskCreatedAt = createdAt
+        }
+  Repository.insertTask task
 
-instance AsText TaskId where
-  asText = UUID.toText . unTaskId
-
-data TaskState
-  = Todo
-  | InProgress
-  | Done
-  deriving stock (Eq, Show, Enum, Bounded)
-
-data Task = Task
-  { taskId :: TaskId
-  , taskTitle :: TaskTitle
-  , taskNotes :: Maybe TaskNotes
-  , taskState :: TaskState
-  , taskCreatedAt :: UTCTime
-  }
-  deriving stock (Eq, Show)
-
-data CreateTask = CreateTask
-  { createTaskTitle :: TaskTitle
-  , createTaskNotes :: Maybe TaskNotes
-  }
-  deriving stock (Eq, Show)
-
-data DomainError
-  = InvalidTaskTitle { errorMessage :: Text }
-  | InvalidTaskId { errorMessage :: Text }
-  deriving stock (Eq, Show)
-
-class Monad m => MonadRepository m where
-  repoListTasksM :: m [Task]
-  repoInsertTaskM :: Task -> m Task
-  repoUpdateTaskStateM :: TaskId -> TaskState -> m (Maybe Task)
-  currentTimeM :: m UTCTime
-  nextUuidM :: m UUID
-
-listTasks :: MonadRepository m => m [Task]
-listTasks = repoListTasksM
-
-createTask :: MonadRepository m => Text -> Maybe Text -> m (Either DomainError Task)
-createTask rawTitle rawNotes =
-  case mkCreateTask rawTitle rawNotes of
-    Left domainError -> pure $ Left domainError
-    Right command -> do
-      createdAt <- currentTimeM
-      newUuid <- nextUuidM
-      createdTask <- repoInsertTaskM $ mkTask createdAt newUuid command
-      pure $ Right createdTask
-
-updateTaskState :: MonadRepository m => Text -> TaskState -> m (Either DomainError (Maybe Task))
-updateTaskState rawTaskId nextState =
+updateTaskState :: Text -> TaskState -> LogicM Task
+updateTaskState rawTaskId nextState = LogicM $ do
   case parseTaskId rawTaskId of
-    Left domainError -> pure $ Left domainError
-    Right taskId -> Right <$> repoUpdateTaskStateM taskId nextState
+    Left err -> throwDomainError err
+    Right taskId -> maybe (throwDomainError $ InvalidTaskId "Task not found") pure =<< Repository.updateTaskState taskId nextState
+
+-- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. (See
+-- comment to `RepositoryM`.)
+throwDomainError :: MonadError ServerError m => DomainError -> m a
+throwDomainError domainError =
+  throwError
+    err400
+      { errBody = fromStrict $ encodeUtf8 $ errorMessage domainError
+      }
 
 setTaskState :: TaskState -> Task -> Task
 setTaskState nextState task = task { taskState = nextState }
@@ -106,24 +78,6 @@ normalizeNotes :: Maybe Text -> Maybe TaskNotes
 normalizeNotes rawNotes = do
   strippedNotes <- Text.strip <$> rawNotes
   if Text.null strippedNotes then Nothing else Just (TaskNotes strippedNotes)
-
-mkCreateTask :: Text -> Maybe Text -> Either DomainError CreateTask
-mkCreateTask rawTitle rawNotes = do
-  validatedTitle <- mkTaskTitle rawTitle
-  pure CreateTask
-    { createTaskTitle = validatedTitle
-    , createTaskNotes = normalizeNotes rawNotes
-    }
-
-mkTask :: UTCTime -> UUID -> CreateTask -> Task
-mkTask createdAt rawUuid CreateTask { createTaskTitle, createTaskNotes } =
-  Task
-    { taskId = TaskId rawUuid
-    , taskTitle = createTaskTitle
-    , taskNotes = createTaskNotes
-    , taskState = Todo
-    , taskCreatedAt = createdAt
-    }
 
 parseTaskId :: Text -> Either DomainError TaskId
 parseTaskId rawTaskId =
