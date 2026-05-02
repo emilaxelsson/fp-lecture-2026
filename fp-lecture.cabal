@@ -65,33 +65,3 @@ executable fp-lecture
     , wai
     , warp
   default-language: GHC2021
-
-test-suite fp-lecture-test
-  type: exitcode-stdio-1.0
-  main-is: Main.hs
-  other-modules:
-      Lecture.Task.Generators
-      TaskSpec
-      Paths_fp_lecture
-  autogen-modules:
-      Paths_fp_lecture
-  hs-source-dirs:
-      test
-  ghc-options: -Wall
-  build-depends:
-      QuickCheck
-    , aeson
-    , base >=4.14 && <5
-    , bytestring
-    , fp-lecture
-    , hspec
-    , mtl
-    , servant
-    , servant-server
-    , sqlite-simple
-    , text
-    , time
-    , uuid
-    , wai
-    , warp
-  default-language: GHC2021

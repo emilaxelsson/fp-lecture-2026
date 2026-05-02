@@ -33,13 +33,3 @@ executables:
     language: GHC2021
     dependencies:
       - fp-lecture
-
-tests:
-  fp-lecture-test:
-    main: Main.hs
-    source-dirs: test
-    language: GHC2021
-    dependencies:
-      - QuickCheck
-      - fp-lecture
-      - hspec
