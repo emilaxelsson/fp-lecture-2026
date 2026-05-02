@@ -13,7 +13,6 @@ module Lecture.Task.Repository (
 ) where
 
 import Control.Exception (throwIO)
-import Control.Monad (when)
 import Control.Monad.IO.Class (MonadIO (..))
 import Control.Monad.Reader (MonadReader, ReaderT, ask, runReaderT)
 import Data.Aeson (
@@ -51,11 +50,11 @@ import Utils (asText)
 
 {-
 
-# List tasks
-sqlite3 -json tasks.db "SELECT id, doc FROM tasks"
+# List items
+sqlite3 -json tasks.db "SELECT * FROM items WHERE kind = 'task'"
 
 # List reminders
-sqlite3 -json tasks.db "SELECT id, doc FROM reminders"
+sqlite3 -json tasks.db "SELECT * FROM items WHERE kind = 'reminder'"
 
 -}
 
@@ -100,35 +99,14 @@ data StoredReminderDocument = StoredReminderDocument
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via (PrefixedFields "storedReminder" StoredReminderDocument)
 
-data TaskRow = TaskRow
+data ItemRow = ItemRow
   { rowId :: Text
+  , rowKind :: Text
   , rowDocument :: Text
   }
 
-data ReminderRow = ReminderRow
-  { rowReminderId :: Text
-  , rowReminderDocument :: Text
-  }
-
-data TableInfoRow = TableInfoRow
-  { tableColumnName :: Text
-  }
-
-instance FromRow TaskRow where
-  fromRow = TaskRow <$> field <*> field
-
-instance FromRow ReminderRow where
-  fromRow = ReminderRow <$> field <*> field
-
-instance FromRow TableInfoRow where
-  fromRow = do
-    _cid <- field @Int
-    columnName <- field
-    _columnType <- field @Text
-    _notNull <- field @Int
-    _defaultValue <- field @(Maybe Text)
-    _isPrimaryKey <- field @Int
-    pure $ TableInfoRow columnName
+instance FromRow ItemRow where
+  fromRow = ItemRow <$> field <*> field <*> field
 
 instance FromJSON StoredTaskDocument where
   parseJSON = withObject "StoredTaskDocument" $ \objectValue -> do
@@ -175,34 +153,30 @@ instance FromJSON StoredReminderDocument where
 initializeDatabase :: RepoM ()
 initializeDatabase = do
   connection <- RepoM ask
-  liftIO $ do
+  liftIO $
     execute_
       connection
-      "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
-    execute_
-      connection
-      "CREATE TABLE IF NOT EXISTS reminders (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
-
-    reminderColumns <- query_ connection "PRAGMA table_info(reminders)"
-    when (any ((== "task_id") . tableColumnName) reminderColumns) $
-      migrateLegacyRemindersTable connection
+      "CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, kind TEXT NOT NULL, doc TEXT NOT NULL)"
 
 listItems :: RepoM [Item]
 listItems = do
-  tasks <- listTasks
-  reminders <- listReminders
-  pure $ (TaskItem <$> tasks) <> (ReminderItem <$> reminders)
+  connection <- RepoM ask
+  rows <- liftIO $ query_ connection "SELECT id, kind, doc FROM items ORDER BY id"
+  liftIO $ mapM hydrateItemRow rows
 
 listTasks :: RepoM [Task]
 listTasks = do
   connection <- RepoM ask
-  rows <- liftIO $ query_ connection "SELECT id, doc FROM tasks ORDER BY id"
+  rows <-
+    liftIO $ query_ connection "SELECT id, kind, doc FROM items WHERE kind = 'task' ORDER BY id"
   liftIO $ mapM hydrateTaskRow rows
 
 listReminders :: RepoM [Reminder]
 listReminders = do
   connection <- RepoM ask
-  rows <- liftIO $ query_ connection "SELECT id, doc FROM reminders ORDER BY id"
+  rows <-
+    liftIO $
+      query_ connection "SELECT id, kind, doc FROM items WHERE kind = 'reminder' ORDER BY id"
   liftIO $ mapM hydrateReminderRow rows
 
 findTask :: ItemId -> RepoM (Maybe Task)
@@ -210,7 +184,10 @@ findTask persistedTaskId = do
   connection <- RepoM ask
   rows <-
     liftIO $
-      query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+      query
+        connection
+        "SELECT id, kind, doc FROM items WHERE id = ? AND kind = 'task'"
+        (Only (asText persistedTaskId))
   case rows of
     [] -> pure Nothing
     row : _ -> liftIO $ Just <$> hydrateTaskRow row
@@ -221,7 +198,7 @@ insertTask task@Task{taskId = persistedTaskId} = do
   liftIO $ do
     execute
       connection
-      "INSERT INTO tasks (id, doc) VALUES (?, ?)"
+      "INSERT INTO items (id, kind, doc) VALUES (?, 'task', ?)"
       (asText persistedTaskId, encodeStoredTaskDocumentText (toStoredTaskDocument task))
     pure task
 
@@ -231,7 +208,7 @@ insertReminder reminder@Reminder{reminderId = persistedReminderId} = do
   liftIO $ do
     execute
       connection
-      "INSERT INTO reminders (id, doc) VALUES (?, ?)"
+      "INSERT INTO items (id, kind, doc) VALUES (?, 'reminder', ?)"
       ( asText persistedReminderId
       , encodeStoredReminderDocumentText (toStoredReminderDocument reminder)
       )
@@ -242,7 +219,10 @@ updateTaskState persistedTaskId nextState = do
   connection <- ask
   rows <-
     liftIO $
-      query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+      query
+        connection
+        "SELECT id, kind, doc FROM items WHERE id = ? AND kind = 'task'"
+        (Only (asText persistedTaskId))
   case rows of
     [] -> pure Nothing
     row : _ -> liftIO $ do
@@ -250,18 +230,11 @@ updateTaskState persistedTaskId nextState = do
       let updatedDocument = document{storedDocumentState = toStoredTaskState nextState}
       execute
         connection
-        "UPDATE tasks SET doc = ? WHERE id = ?"
+        "UPDATE items SET doc = ? WHERE id = ?"
         ( encodeStoredTaskDocumentText updatedDocument
         , asText persistedTaskId
         )
       pure $ Just $ fromStoredTaskDocument persistedTaskId updatedDocument
-
-migrateLegacyRemindersTable :: Connection -> IO ()
-migrateLegacyRemindersTable connection = do
-  execute_ connection "CREATE TABLE reminders_v2 (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
-  execute_ connection "INSERT INTO reminders_v2 (id, doc) SELECT task_id, doc FROM reminders"
-  execute_ connection "DROP TABLE reminders"
-  execute_ connection "ALTER TABLE reminders_v2 RENAME TO reminders"
 
 ------------------------------------------------------------------------------------------
 -- Local conversions
@@ -318,28 +291,35 @@ fromStoredReminderDocument
       , reminderCreatedAt = storedReminderCreatedAt
       }
 
-hydrateTaskRow :: TaskRow -> IO Task
+hydrateItemRow :: ItemRow -> IO Item
+hydrateItemRow row =
+  case rowKind row of
+    "task" -> TaskItem <$> hydrateTaskRow row
+    "reminder" -> ReminderItem <$> hydrateReminderRow row
+    unknownKind -> throwIO $ userError $ "Unknown item kind: " <> show unknownKind
+
+hydrateTaskRow :: ItemRow -> IO Task
 hydrateTaskRow row =
   case Logic.parseItemId $ rowId row of
     Left domainError -> throwIO domainError
     Right persistedTaskId -> fromStoredTaskDocument persistedTaskId <$> decodeTaskRowDocument row
 
-hydrateReminderRow :: ReminderRow -> IO Reminder
+hydrateReminderRow :: ItemRow -> IO Reminder
 hydrateReminderRow row =
-  case Logic.parseItemId $ rowReminderId row of
+  case Logic.parseItemId $ rowId row of
     Left domainError -> throwIO domainError
     Right persistedTaskId -> fromStoredReminderDocument persistedTaskId <$> decodeReminderRowDocument row
 
-decodeTaskRowDocument :: TaskRow -> IO StoredTaskDocument
+decodeTaskRowDocument :: ItemRow -> IO StoredTaskDocument
 decodeTaskRowDocument row =
   case eitherDecodeStrict' $ Text.encodeUtf8 $ rowDocument row of
     Left decodeError ->
       throwIO $ userError $ "Could not decode task document: " <> decodeError
     Right document -> pure document
 
-decodeReminderRowDocument :: ReminderRow -> IO StoredReminderDocument
+decodeReminderRowDocument :: ItemRow -> IO StoredReminderDocument
 decodeReminderRowDocument row =
-  case eitherDecodeStrict' $ Text.encodeUtf8 $ rowReminderDocument row of
+  case eitherDecodeStrict' $ Text.encodeUtf8 $ rowDocument row of
     Left decodeError ->
       throwIO $ userError $ "Could not decode reminder document: " <> decodeError
     Right document -> pure document
