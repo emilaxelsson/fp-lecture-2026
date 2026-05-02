@@ -80,18 +80,18 @@ taskApi :: Proxy (ToServantApi TaskAPI)
 taskApi = Proxy
 
 data CreateTaskRequest = CreateTaskRequest
-  { requestTitle :: Text
-  , requestNotes :: Maybe Text
+  { title :: Text
+  , notes :: Maybe Text
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "request" CreateTaskRequest)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" CreateTaskRequest)
 
 data CreateReminderRequest = CreateReminderRequest
-  { requestTitle :: Text
-  , requestDeadline :: UTCTime
+  { title :: Text
+  , deadline :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "request" CreateReminderRequest)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" CreateReminderRequest)
 
 data TaskStateDto
   = Todo
@@ -101,29 +101,29 @@ data TaskStateDto
   deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskStateDto)
 
 newtype UpdateTaskStateRequest = UpdateTaskStateRequest
-  { requestState :: TaskStateDto
+  { state :: TaskStateDto
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "request" UpdateTaskStateRequest)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" UpdateTaskStateRequest)
 
 data TaskResponse = TaskResponse
-  { responseId :: Text
-  , responseTitle :: Text
-  , responseNotes :: Maybe Text
-  , responseState :: TaskStateDto
-  , responseCreatedAt :: UTCTime
+  { id :: Text
+  , title :: Text
+  , notes :: Maybe Text
+  , state :: TaskStateDto
+  , createdAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "response" TaskResponse)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" TaskResponse)
 
 data ReminderResponse = ReminderResponse
-  { responseId :: Text
-  , responseTitle :: Text
-  , responseDeadline :: UTCTime
-  , responseCreatedAt :: UTCTime
+  { id :: Text
+  , title :: Text
+  , deadline :: UTCTime
+  , createdAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "response" ReminderResponse)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" ReminderResponse)
 
 data ItemResponse
   = ItemTask TaskResponse
@@ -160,18 +160,18 @@ listRemindersHandler :: LogicM [ReminderResponse]
 listRemindersHandler = map toReminderResponse <$> Logic.listReminders
 
 createTaskHandler :: CreateTaskRequest -> LogicM TaskResponse
-createTaskHandler CreateTaskRequest{requestTitle, requestNotes} =
-  toTaskResponse <$> Logic.createTask requestTitle requestNotes
+createTaskHandler CreateTaskRequest{title, notes} =
+  toTaskResponse <$> Logic.createTask title notes
 
 createReminderHandler :: CreateReminderRequest -> LogicM ReminderResponse
-createReminderHandler CreateReminderRequest{requestTitle, requestDeadline} =
-  toReminderResponse <$> Logic.createReminder requestTitle requestDeadline
+createReminderHandler CreateReminderRequest{title, deadline} =
+  toReminderResponse <$> Logic.createReminder title deadline
 
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
-updateTaskStateHandler rawTaskId UpdateTaskStateRequest{requestState} =
+updateTaskStateHandler rawTaskId UpdateTaskStateRequest{state} =
   case parseItemId rawTaskId of
     Left err -> throwDomainError err
-    Right parsedTaskId -> toTaskResponse <$> Logic.updateTaskState parsedTaskId (fromTaskStateDto requestState)
+    Right parsedTaskId -> toTaskResponse <$> Logic.updateTaskState parsedTaskId (fromTaskStateDto state)
 
 ------------------------------------------------------------------------------------------
 -- Local conversions
@@ -184,20 +184,20 @@ toItemResponse (ReminderItem reminder) = ItemReminder (toReminderResponse remind
 toTaskResponse :: Logic.Task -> TaskResponse
 toTaskResponse Task{taskId, taskTitle, taskNotes, taskState, taskCreatedAt} =
   TaskResponse
-    { responseId = asText taskId
-    , responseTitle = asText taskTitle
-    , responseNotes = asText <$> taskNotes
-    , responseState = toTaskStateDto taskState
-    , responseCreatedAt = taskCreatedAt
+    { id = asText taskId
+    , title = asText taskTitle
+    , notes = asText <$> taskNotes
+    , state = toTaskStateDto taskState
+    , createdAt = taskCreatedAt
     }
 
 toReminderResponse :: Logic.Reminder -> ReminderResponse
 toReminderResponse Reminder{reminderId, reminderTitle, reminderDeadline, reminderCreatedAt} =
   ReminderResponse
-    { responseId = asText reminderId
-    , responseTitle = asText reminderTitle
-    , responseDeadline = reminderDeadline
-    , responseCreatedAt = reminderCreatedAt
+    { id = asText reminderId
+    , title = asText reminderTitle
+    , deadline = reminderDeadline
+    , createdAt = reminderCreatedAt
     }
 
 toTaskStateDto :: Logic.TaskState -> TaskStateDto
