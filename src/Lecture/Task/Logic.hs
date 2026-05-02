@@ -14,26 +14,33 @@ where
 
 import Control.Monad.Except (MonadError, throwError)
 import Control.Monad.IO.Class (MonadIO (..))
+import Control.Monad.Reader (ReaderT, MonadReader (ask))
 import Data.ByteString.Lazy (fromStrict)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
 import Data.Time.Clock (getCurrentTime)
 import qualified Data.UUID.V4 as UUID
-import Servant (ServerError, err400, errBody)
+import Database.SQLite.Simple (Connection)
+import Servant (ServerError, err400, errBody, Handler)
 
-import Lecture.Task.Repository (RepositoryM)
+import Lecture.Task.Repository (RepositoryM, runRepositoryM)
 import qualified Lecture.Task.Repository as Repository
 import Lecture.Task.Logic.Types
 
-newtype LogicM a = LogicM { runLogicM :: RepositoryM a }
+newtype LogicM a = LogicM { runLogicM :: ReaderT Connection Handler a }
   deriving newtype (Applicative, Functor, Monad, MonadError ServerError, MonadIO)
 
+liftRepo :: RepositoryM a -> LogicM a
+liftRepo action = LogicM $ do
+  connection <- ask
+  liftIO $ runRepositoryM connection action
+
 listTasks :: LogicM [Task]
-listTasks = LogicM $ Repository.listTasks
+listTasks = liftRepo Repository.listTasks
 
 createTask :: Text -> Maybe Text -> LogicM Task
-createTask rawTitle rawNotes = LogicM $ do
+createTask rawTitle rawNotes = do
   validatedTitle <- either throwDomainError pure (mkTaskTitle rawTitle)
   createdAt <- liftIO getCurrentTime
   newUuid <- liftIO UUID.nextRandom
@@ -44,13 +51,13 @@ createTask rawTitle rawNotes = LogicM $ do
         , taskState = Todo
         , taskCreatedAt = createdAt
         }
-  Repository.insertTask task
+  liftRepo $ Repository.insertTask task
 
 updateTaskState :: Text -> TaskState -> LogicM Task
-updateTaskState rawTaskId nextState = LogicM $ do
+updateTaskState rawTaskId nextState = do
   case parseTaskId rawTaskId of
     Left err -> throwDomainError err
-    Right taskId -> maybe (throwDomainError $ InvalidTaskId "Task not found") pure =<< Repository.updateTaskState taskId nextState
+    Right taskId -> maybe (throwDomainError $ InvalidTaskId "Task not found") pure =<< liftRepo (Repository.updateTaskState taskId nextState)
 
 -- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. (See
 -- comment to `RepositoryM`.)

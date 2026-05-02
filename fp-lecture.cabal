@@ -17,7 +17,6 @@ library
       Lecture.Task.API
       Lecture.Task.Logic
       Lecture.Task.Logic.Types
-      Lecture.Task.Persistence
       Lecture.Task.Repository
       Utils
   other-modules:
