@@ -12,7 +12,9 @@ module Lecture.Task.Logic.Types
   )
 where
 
+import Control.Exception (Exception (..))
 import Data.Text (Text)
+import qualified Data.Text as Text
 import Data.Time.Clock (UTCTime)
 import Data.UUID (UUID)
 import qualified Data.UUID as UUID
@@ -52,6 +54,9 @@ data DomainError
   = InvalidTaskTitle { errorMessage :: Text }
   | InvalidTaskId { errorMessage :: Text }
   deriving stock (Eq, Show)
+
+instance Exception DomainError where
+  displayException = Text.unpack . errorMessage
 
 parseTaskId :: Text -> Either DomainError TaskId
 parseTaskId rawTaskId =

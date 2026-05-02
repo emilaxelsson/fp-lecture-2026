@@ -5,8 +5,8 @@
 {-# LANGUAGE TypeApplications #-}
 
 module Lecture.Task.Repository
-  ( RepositoryM
-  , runRepositoryM
+  ( RepoM
+  , runRepoM
   , TaskState (..)
   , initializeDatabase
   , listTasks
@@ -29,7 +29,6 @@ import Data.Aeson
   , (.:?)
   )
 import Data.Text (Text)
-import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import qualified Data.Text.Lazy as LazyText
 import qualified Data.Text.Lazy.Encoding as LazyText
@@ -58,11 +57,11 @@ sqlite3 -json tasks.db "SELECT id, doc FROM tasks"
 
 -}
 
-newtype RepositoryM a = RepositoryM { unRepositoryM :: ReaderT Connection IO a }
+newtype RepoM a = RepoM { unRepoM :: ReaderT Connection IO a }
   deriving newtype (Functor, Applicative, Monad, MonadIO, MonadReader Connection)
 
-runRepositoryM :: Connection -> RepositoryM a -> IO a
-runRepositoryM connection action = runReaderT (unRepositoryM action) connection
+runRepoM :: Connection -> RepoM a -> IO a
+runRepoM connection action = runReaderT (unRepoM action) connection
 
 data TaskState
   = Todo
@@ -113,12 +112,57 @@ instance FromJSON StoredTaskDocument where
         PrefixedFields legacyDocument <- parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
         pure legacyDocument
 
-initializeDatabase :: RepositoryM ()
+initializeDatabase :: RepoM ()
 initializeDatabase = do
-  connection <- RepositoryM ask
+  connection <- RepoM ask
   liftIO $ execute_
     connection
     "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
+
+listTasks :: RepoM [Task]
+listTasks = do
+  connection <- RepoM ask
+  rows <- liftIO $ query_ connection "SELECT id, doc FROM tasks ORDER BY id"
+  liftIO $ mapM hydrateRow rows
+
+findTask :: TaskId -> RepoM (Maybe Task)
+findTask persistedTaskId = do
+  connection <- RepoM ask
+  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+  case rows of
+    [] -> pure Nothing
+    row : _ -> liftIO $ Just <$> hydrateRow row
+
+insertTask :: Task -> RepoM Task
+insertTask task = do
+  connection <- RepoM ask
+  liftIO $ do
+    execute
+      connection
+      "INSERT INTO tasks (id, doc) VALUES (?, ?)"
+      (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
+    pure task
+
+updateTaskState :: TaskId -> Logic.TaskState -> RepoM (Maybe Task)
+updateTaskState persistedTaskId nextState = do
+  connection <- ask
+  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+  case rows of
+    [] -> pure Nothing
+    row : _ -> liftIO $ do
+      document <- decodeTaskRowDocument row
+      let updatedDocument = document { storedDocumentState = toStoredTaskState nextState }
+      execute
+        connection
+        "UPDATE tasks SET doc = ? WHERE id = ?"
+        ( encodeStoredTaskDocumentText updatedDocument
+        , asText persistedTaskId
+        )
+      pure $ Just $ fromStoredTaskDocument persistedTaskId updatedDocument
+
+------------------------------------------------------------------------------------------
+-- Local conversions
+------------------------------------------------------------------------------------------
 
 toStoredTaskDocument :: Task -> StoredTaskDocument
 toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
@@ -140,66 +184,18 @@ fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle,
     , taskCreatedAt = storedDocumentCreatedAt
     }
 
-decodeStoredTaskDocument :: Text -> Either String StoredTaskDocument
-decodeStoredTaskDocument = eitherDecodeStrict' . Text.encodeUtf8
-
-listTasks :: RepositoryM [Task]
-listTasks = do
-  connection <- RepositoryM ask
-  rows <- liftIO $ query_ connection "SELECT id, doc FROM tasks ORDER BY id"
-  liftIO $ mapM hydrateRow rows
-
-findTask :: TaskId -> RepositoryM (Maybe Task)
-findTask persistedTaskId = do
-  connection <- RepositoryM ask
-  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
-  case rows of
-    [] -> pure Nothing
-    row : _ -> liftIO $ Just <$> hydrateRow row
-
-insertTask :: Task -> RepositoryM Task
-insertTask task = do
-  connection <- RepositoryM ask
-  liftIO $ do
-    execute
-      connection
-      "INSERT INTO tasks (id, doc) VALUES (?, ?)"
-      (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
-    pure task
-
-updateTaskState :: TaskId -> Logic.TaskState -> RepositoryM (Maybe Task)
-updateTaskState persistedTaskId nextState = do
-  connection <- ask
-  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
-  case rows of
-    [] -> pure Nothing
-    row : _ -> liftIO $ do
-      document <- decodeTaskRowDocument row
-      let updatedDocument = updateStoredTaskState nextState document
-      execute
-        connection
-        "UPDATE tasks SET doc = ? WHERE id = ?"
-        ( encodeStoredTaskDocumentText updatedDocument
-        , asText persistedTaskId
-        )
-      pure (Just (fromStoredTaskDocument persistedTaskId updatedDocument))
-
 hydrateRow :: TaskRow -> IO Task
 hydrateRow row =
   case Logic.parseTaskId $ rowId row of
-    Left domainError -> throwIO $ userError $ Text.unpack $ Logic.errorMessage domainError
+    Left domainError -> throwIO domainError
     Right persistedTaskId -> fromStoredTaskDocument persistedTaskId <$> decodeTaskRowDocument row
 
 decodeTaskRowDocument :: TaskRow -> IO StoredTaskDocument
 decodeTaskRowDocument row =
-  case decodeStoredTaskDocument $ rowDocument row of
+  case eitherDecodeStrict' $ Text.encodeUtf8 $ rowDocument row of
     Left decodeError ->
-      throwIO $ userError ("Could not decode task document: " <> decodeError)
+      throwIO $ userError $ "Could not decode task document: " <> decodeError
     Right document -> pure document
-
-updateStoredTaskState :: Logic.TaskState -> StoredTaskDocument -> StoredTaskDocument
-updateStoredTaskState nextState document =
-  document { storedDocumentState = toStoredTaskState nextState }
 
 fromLegacy :: StoredTaskDocumentV1 -> StoredTaskDocument
 fromLegacy legacyDocument =

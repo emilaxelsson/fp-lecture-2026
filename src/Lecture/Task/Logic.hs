@@ -1,4 +1,5 @@
 {-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Lecture.Task.Logic
@@ -24,17 +25,17 @@ import qualified Data.UUID.V4 as UUID
 import Database.SQLite.Simple (Connection)
 import Servant (ServerError, err400, errBody, Handler)
 
-import Lecture.Task.Repository (RepositoryM, runRepositoryM)
+import Lecture.Task.Repository (RepoM, runRepoM)
 import qualified Lecture.Task.Repository as Repository
 import Lecture.Task.Logic.Types
 
 newtype LogicM a = LogicM { runLogicM :: ReaderT Connection Handler a }
   deriving newtype (Applicative, Functor, Monad, MonadError ServerError, MonadIO)
 
-liftRepo :: RepositoryM a -> LogicM a
+liftRepo :: RepoM a -> LogicM a
 liftRepo action = LogicM $ do
   connection <- ask
-  liftIO $ runRepositoryM connection action
+  liftIO $ runRepoM connection action
 
 listTasks :: LogicM [Task]
 listTasks = liftRepo Repository.listTasks
@@ -57,10 +58,12 @@ updateTaskState :: Text -> TaskState -> LogicM Task
 updateTaskState rawTaskId nextState = do
   case parseTaskId rawTaskId of
     Left err -> throwDomainError err
-    Right taskId -> maybe (throwDomainError $ InvalidTaskId "Task not found") pure =<< liftRepo (Repository.updateTaskState taskId nextState)
+    Right taskId -> liftRepo (Repository.updateTaskState taskId nextState) >>= \case
+      Nothing -> throwDomainError $ InvalidTaskId "Task not found"
+      Just task -> pure task
 
 -- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. (See
--- comment to `RepositoryM`.)
+-- comment to `RepoM`.)
 throwDomainError :: MonadError ServerError m => DomainError -> m a
 throwDomainError domainError =
   throwError

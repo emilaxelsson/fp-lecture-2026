@@ -107,6 +107,10 @@ updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
 updateTaskStateHandler rawTaskId UpdateTaskStateRequest { requestState } =
   toTaskResponse <$> Logic.updateTaskState rawTaskId (fromTaskStateDto requestState)
 
+------------------------------------------------------------------------------------------
+-- Local conversions
+------------------------------------------------------------------------------------------
+
 toTaskResponse :: Logic.Task -> TaskResponse
 toTaskResponse Task { taskId, taskTitle, taskNotes, taskState, taskCreatedAt } =
   TaskResponse
