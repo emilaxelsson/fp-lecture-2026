@@ -33,6 +33,11 @@ import Database.SQLite.Simple (
   query,
   query_,
  )
+import Database.SQLite.Simple.FromField (
+  FromField (fromField),
+  ResultError (ConversionFailed),
+  returnError,
+ )
 import GHC.Generics (Generic)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..), encodeAsText)
@@ -80,11 +85,24 @@ data ReminderDocument = ReminderDocument
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedFields "" ReminderDocument)
 
+data ItemKind
+  = TaskKind
+  | ReminderKind
+  deriving stock (Eq, Show)
+
 data ItemRow = ItemRow
   { id :: Text
-  , kind :: Text
+  , kind :: ItemKind
   , document :: Text
   }
+
+instance FromField ItemKind where
+  fromField f = do
+    kindText <- fromField f
+    case kindText :: Text of
+      "task" -> pure TaskKind
+      "reminder" -> pure ReminderKind
+      unknownKind -> returnError ConversionFailed f $ "Unknown item kind: " <> show unknownKind
 
 instance FromRow ItemRow where
   fromRow = ItemRow <$> field <*> field <*> field
@@ -232,9 +250,8 @@ fromStoredReminderDocument
 hydrateItemRow :: ItemRow -> IO Item
 hydrateItemRow row@ItemRow{kind} =
   case kind of
-    "task" -> TaskItem <$> hydrateTaskRow row
-    "reminder" -> ReminderItem <$> hydrateReminderRow row
-    unknownKind -> throwIO $ userError $ "Unknown item kind: " <> show unknownKind
+    TaskKind -> TaskItem <$> hydrateTaskRow row
+    ReminderKind -> ReminderItem <$> hydrateReminderRow row
 
 hydrateTaskRow :: ItemRow -> IO Task
 hydrateTaskRow row@ItemRow{id} =
