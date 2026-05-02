@@ -12,7 +12,7 @@ import qualified Lecture.Task.Persistence as Persistence
 main :: IO ()
 main = do
   connection <- open "tasks.db"
-  Persistence.initializeDatabase connection
+  Persistence.runRepositoryM connection Persistence.initializeDatabase
   let repository = mkRepository connection
 
   putStrLn "Task service listening on http://localhost:8080"
@@ -21,8 +21,8 @@ main = do
 mkRepository :: Connection -> TaskRepository IO
 mkRepository connection =
   TaskRepository
-    { listTasksAction = Persistence.listTasks connection
-    , findTaskAction = Persistence.findTask connection
-    , insertTaskAction = Persistence.insertTask connection
-    , updateTaskStateAction = Persistence.updateTaskState connection
+    { listTasksAction = Persistence.runRepositoryM connection Persistence.listTasks
+    , findTaskAction = \taskId -> Persistence.runRepositoryM connection $ Persistence.findTask taskId
+    , insertTaskAction = \task -> Persistence.runRepositoryM connection $ Persistence.insertTask task
+    , updateTaskStateAction = \taskId nextState -> Persistence.runRepositoryM connection $ Persistence.updateTaskState taskId nextState
     }

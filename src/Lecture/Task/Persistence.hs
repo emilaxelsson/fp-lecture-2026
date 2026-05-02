@@ -5,7 +5,9 @@
 {-# LANGUAGE TypeApplications #-}
 
 module Lecture.Task.Persistence
-  ( TaskState (..)
+  ( RepositoryM
+  , runRepositoryM
+  , TaskState (..)
   , initializeDatabase
   , listTasks
   , findTask
@@ -15,6 +17,8 @@ module Lecture.Task.Persistence
 where
 
 import Control.Exception (throwIO)
+import Control.Monad.IO.Class (MonadIO (..))
+import Control.Monad.Reader (MonadReader, ReaderT, ask, runReaderT)
 import Data.Aeson
   ( FromJSON (parseJSON)
   , ToJSON
@@ -54,6 +58,12 @@ import Utils (asText)
 sqlite3 -json tasks.db "SELECT id, doc FROM tasks"
 
 -}
+
+newtype RepositoryM a = RepositoryM { unRepositoryM :: ReaderT Connection IO a }
+  deriving newtype (Functor, Applicative, Monad, MonadIO, MonadReader Connection)
+
+runRepositoryM :: Connection -> RepositoryM a -> IO a
+runRepositoryM connection action = runReaderT (unRepositoryM action) connection
 
 data TaskState
   = Todo
@@ -104,9 +114,10 @@ instance FromJSON StoredTaskDocument where
         PrefixedFields legacyDocument <- parseJSON @(PrefixedFields "storedLegacy" StoredTaskDocumentV1) (Object objectValue)
         pure legacyDocument
 
-initializeDatabase :: Connection -> IO ()
-initializeDatabase connection =
-  execute_
+initializeDatabase :: RepositoryM ()
+initializeDatabase = do
+  connection <- RepositoryM ask
+  liftIO $ execute_
     connection
     "CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
 
@@ -132,34 +143,39 @@ fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle,
 decodeStoredTaskDocument :: Text -> Either String StoredTaskDocument
 decodeStoredTaskDocument = eitherDecodeStrict' . Text.encodeUtf8
 
-listTasks :: Connection -> IO [Task]
-listTasks connection = do
-  rows <- query_ connection "SELECT id, doc FROM tasks ORDER BY id"
-  mapM hydrateRow rows
+listTasks :: RepositoryM [Task]
+listTasks = do
+  connection <- RepositoryM ask
+  rows <- liftIO $ query_ connection "SELECT id, doc FROM tasks ORDER BY id"
+  liftIO $ mapM hydrateRow rows
 
-findTask :: Connection -> TaskId -> IO (Maybe Task)
-findTask connection persistedTaskId = do
-  rows <- query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+findTask :: TaskId -> RepositoryM (Maybe Task)
+findTask persistedTaskId = do
+  connection <- RepositoryM ask
+  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
   case rows of
     [] -> pure Nothing
-    row : _ -> Just <$> hydrateRow row
+    row : _ -> liftIO $ Just <$> hydrateRow row
 
-insertTask :: Connection -> Task -> IO Task
-insertTask connection task = do
-  execute
-    connection
-    "INSERT INTO tasks (id, doc) VALUES (?, ?)"
-    (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
-  pure task
+insertTask :: Task -> RepositoryM Task
+insertTask task = do
+  connection <- RepositoryM ask
+  liftIO $ do
+    execute
+      connection
+      "INSERT INTO tasks (id, doc) VALUES (?, ?)"
+      (asText (taskId task), encodeStoredTaskDocumentText (toStoredTaskDocument task))
+    pure task
 
-updateTaskState :: Connection -> TaskId -> Logic.TaskState -> IO (Maybe Task)
-updateTaskState connection persistedTaskId nextState = do
-  existingTask <- findTask connection persistedTaskId
+updateTaskState :: TaskId -> Logic.TaskState -> RepositoryM (Maybe Task)
+updateTaskState persistedTaskId nextState = do
+  existingTask <- findTask persistedTaskId
   case existingTask of
     Nothing -> pure Nothing
     Just task -> do
       let updatedTask = Logic.setTaskState nextState task
-      execute
+      connection <- ask
+      liftIO $ execute
         connection
         "UPDATE tasks SET doc = ? WHERE id = ?"
         ( encodeStoredTaskDocumentText (toStoredTaskDocument updatedTask)
