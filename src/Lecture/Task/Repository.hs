@@ -256,6 +256,13 @@ updateTaskState persistedTaskId nextState = do
         )
       pure $ Just $ fromStoredTaskDocument persistedTaskId updatedDocument
 
+migrateLegacyRemindersTable :: Connection -> IO ()
+migrateLegacyRemindersTable connection = do
+  execute_ connection "CREATE TABLE reminders_v2 (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
+  execute_ connection "INSERT INTO reminders_v2 (id, doc) SELECT task_id, doc FROM reminders"
+  execute_ connection "DROP TABLE reminders"
+  execute_ connection "ALTER TABLE reminders_v2 RENAME TO reminders"
+
 ------------------------------------------------------------------------------------------
 -- Local conversions
 ------------------------------------------------------------------------------------------
@@ -368,10 +375,3 @@ encodeStoredReminderDocumentText =
   LazyText.toStrict
     . LazyText.decodeUtf8
     . encode
-
-migrateLegacyRemindersTable :: Connection -> IO ()
-migrateLegacyRemindersTable connection = do
-  execute_ connection "CREATE TABLE reminders_v2 (id TEXT PRIMARY KEY, doc TEXT NOT NULL)"
-  execute_ connection "INSERT INTO reminders_v2 (id, doc) SELECT task_id, doc FROM reminders"
-  execute_ connection "DROP TABLE reminders"
-  execute_ connection "ALTER TABLE reminders_v2 RENAME TO reminders"
