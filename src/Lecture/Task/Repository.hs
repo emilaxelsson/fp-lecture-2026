@@ -19,16 +19,9 @@ import Prelude hiding (id)
 import Control.Exception (throwIO)
 import Control.Monad.IO.Class (MonadIO (..))
 import Control.Monad.Reader (MonadReader, ReaderT, ask, runReaderT)
-import Data.Aeson (
-  FromJSON,
-  ToJSON,
-  eitherDecodeStrict',
-  encode,
- )
+import Data.Aeson (FromJSON, ToJSON, eitherDecodeStrict')
 import Data.Text (Text)
 import Data.Text.Encoding qualified as Text
-import Data.Text.Lazy qualified as LazyText
-import Data.Text.Lazy.Encoding qualified as LazyText
 import Data.Time.Clock (UTCTime)
 import Database.SQLite.Simple (
   Connection,
@@ -42,7 +35,7 @@ import Database.SQLite.Simple (
  )
 import GHC.Generics (Generic)
 
-import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
+import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..), encodeAsText)
 import Lecture.Task.Logic.Types (Item (..), ItemId, Reminder (..), Task (..))
 import Lecture.Task.Logic.Types qualified as Logic
 import Utils (asText)
@@ -145,7 +138,7 @@ insertTask task@Task{id} = do
     execute
       connection
       "INSERT INTO items (id, kind, doc) VALUES (?, 'task', ?)"
-      (asText id, encodeStoredTaskDocumentText (toStoredTaskDocument task))
+      (asText id, encodeAsText $ toStoredTaskDocument task)
     pure task
 
 insertReminder :: Reminder -> RepoM Reminder
@@ -156,7 +149,7 @@ insertReminder reminder@Reminder{id} = do
       connection
       "INSERT INTO items (id, kind, doc) VALUES (?, 'reminder', ?)"
       ( asText id
-      , encodeStoredReminderDocumentText (toStoredReminderDocument reminder)
+      , encodeAsText $ toStoredReminderDocument reminder
       )
     pure reminder
 
@@ -178,7 +171,7 @@ updateTaskState id nextState = do
       execute
         connection
         "UPDATE items SET doc = ? WHERE id = ?"
-        ( encodeStoredTaskDocumentText updatedDocument
+        ( encodeAsText updatedDocument
         , asText id
         )
       pure $ Just $ fromStoredTaskDocument id updatedDocument
@@ -278,15 +271,3 @@ fromStoredTaskState :: TaskState -> Logic.TaskState
 fromStoredTaskState Todo = Logic.Todo
 fromStoredTaskState InProgress = Logic.InProgress
 fromStoredTaskState Done = Logic.Done
-
-encodeStoredTaskDocumentText :: TaskDocument -> Text
-encodeStoredTaskDocumentText =
-  LazyText.toStrict
-    . LazyText.decodeUtf8
-    . encode
-
-encodeStoredReminderDocumentText :: ReminderDocument -> Text
-encodeStoredReminderDocumentText =
-  LazyText.toStrict
-    . LazyText.decodeUtf8
-    . encode

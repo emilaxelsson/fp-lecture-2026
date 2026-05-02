@@ -3,6 +3,7 @@
 module JsonUtils (
   PrefixedFields (..),
   PrefixedConstructorsKebab (..),
+  encodeAsText,
 ) where
 
 import Data.Aeson (
@@ -12,6 +13,7 @@ import Data.Aeson (
   Value,
   camelTo2,
   defaultOptions,
+  encode,
   genericParseJSON,
   genericToJSON,
  )
@@ -19,6 +21,9 @@ import Data.Aeson.Types (GFromJSON, GToJSON', Zero)
 import Data.Char (toLower)
 import Data.List (stripPrefix)
 import Data.Proxy (Proxy (..))
+import Data.Text (Text)
+import Data.Text.Lazy qualified as LazyText
+import Data.Text.Lazy.Encoding qualified as LazyText
 import GHC.Generics (Generic, Rep)
 import GHC.TypeLits (KnownSymbol, Symbol, symbolVal)
 
@@ -72,3 +77,9 @@ stripPrefixOrKeep prefix input =
   case stripPrefix prefix input of
     Just stripped -> stripped
     Nothing -> input
+
+encodeAsText :: (ToJSON a) => a -> Text
+encodeAsText =
+  LazyText.toStrict
+    . LazyText.decodeUtf8
+    . encode
