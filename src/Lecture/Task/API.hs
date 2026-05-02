@@ -13,7 +13,7 @@ import Servant.Server.Generic (AsServerT)
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
 import Lecture.Task.Logic (LogicM, throwDomainError)
 import Lecture.Task.Logic qualified as Logic
-import Lecture.Task.Logic.Types (Item (..), Reminder (..), Task (..), parseTaskId)
+import Lecture.Task.Logic.Types (Item (..), Reminder (..), Task (..), parseItemId)
 import Lecture.Task.Logic.Types qualified as Logic
 import Utils (asText)
 
@@ -159,7 +159,7 @@ createReminderHandler CreateReminderRequest{requestTitle, requestDeadline} =
 
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
 updateTaskStateHandler rawTaskId UpdateTaskStateRequest{requestState} =
-  case parseTaskId rawTaskId of
+  case parseItemId rawTaskId of
     Left err -> throwDomainError err
     Right parsedTaskId -> toTaskResponse <$> Logic.updateTaskState parsedTaskId (fromTaskStateDto requestState)
 

@@ -1,15 +1,13 @@
 module Lecture.Task.Logic.Types (
   Item (..),
   Reminder (..),
-  ReminderId (..),
-  ReminderTitle (..),
   Task (..),
-  TaskId (..),
+  ItemTitle (..),
+  ItemId (..),
   TaskNotes (..),
   TaskState (..),
-  TaskTitle (..),
   DomainError (..),
-  parseTaskId,
+  parseItemId,
 ) where
 
 import Control.Exception (Exception (..))
@@ -21,13 +19,10 @@ import Data.UUID qualified as UUID
 
 import Utils (AsText (..))
 
-newtype TaskId = TaskId {unTaskId :: UUID}
+newtype ItemId = ItemId {unItemId :: UUID}
   deriving stock (Eq, Ord, Show)
 
-newtype ReminderId = ReminderId {unReminderId :: UUID}
-  deriving stock (Eq, Ord, Show)
-
-newtype TaskTitle = TaskTitle {unTaskTitle :: Text}
+newtype ItemTitle = ItemTitle {unItemTitle :: Text}
   deriving stock (Eq, Show)
   deriving newtype (AsText)
 
@@ -35,15 +30,8 @@ newtype TaskNotes = TaskNotes {unTaskNotes :: Text}
   deriving stock (Eq, Show)
   deriving newtype (AsText)
 
-newtype ReminderTitle = ReminderTitle {unReminderTitle :: Text}
-  deriving stock (Eq, Show)
-  deriving newtype (AsText)
-
-instance AsText TaskId where
-  asText = UUID.toText . unTaskId
-
-instance AsText ReminderId where
-  asText = UUID.toText . unReminderId
+instance AsText ItemId where
+  asText = UUID.toText . unItemId
 
 data TaskState
   = Todo
@@ -52,8 +40,8 @@ data TaskState
   deriving stock (Eq, Show, Enum, Bounded)
 
 data Task = Task
-  { taskId :: TaskId
-  , taskTitle :: TaskTitle
+  { taskId :: ItemId
+  , taskTitle :: ItemTitle
   , taskNotes :: Maybe TaskNotes
   , taskState :: TaskState
   , taskCreatedAt :: UTCTime
@@ -61,8 +49,8 @@ data Task = Task
   deriving stock (Eq, Show)
 
 data Reminder = Reminder
-  { reminderId :: ReminderId
-  , reminderTitle :: ReminderTitle
+  { reminderId :: ItemId
+  , reminderTitle :: ItemTitle
   , reminderDeadline :: UTCTime
   , reminderCreatedAt :: UTCTime
   }
@@ -81,9 +69,9 @@ data DomainError
 instance Exception DomainError where
   displayException = Text.unpack . errorMessage
 
-parseTaskId :: Text -> Either DomainError TaskId
-parseTaskId rawTaskId =
+parseItemId :: Text -> Either DomainError ItemId
+parseItemId rawItemId =
   maybe
-    (Left (InvalidTaskId "Task ids must be UUIDs"))
-    (Right . TaskId)
-    (UUID.fromText rawTaskId)
+    (Left (InvalidTaskId "Item ids must be UUIDs"))
+    (Right . ItemId)
+    (UUID.fromText rawItemId)

@@ -32,7 +32,6 @@ import Data.Text.Encoding qualified as Text
 import Data.Text.Lazy qualified as LazyText
 import Data.Text.Lazy.Encoding qualified as LazyText
 import Data.Time.Clock (UTCTime)
-import Data.UUID qualified as UUID
 import Database.SQLite.Simple (
   Connection,
   FromRow (fromRow),
@@ -46,7 +45,7 @@ import Database.SQLite.Simple (
 import GHC.Generics (Generic)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
-import Lecture.Task.Logic.Types (Item (..), Reminder (..), ReminderId (..), Task (..), TaskId)
+import Lecture.Task.Logic.Types (Item (..), ItemId, Reminder (..), Task (..))
 import Lecture.Task.Logic.Types qualified as Logic
 import Utils (asText)
 
@@ -206,7 +205,7 @@ listReminders = do
   rows <- liftIO $ query_ connection "SELECT id, doc FROM reminders ORDER BY id"
   liftIO $ mapM hydrateReminderRow rows
 
-findTask :: TaskId -> RepoM (Maybe Task)
+findTask :: ItemId -> RepoM (Maybe Task)
 findTask persistedTaskId = do
   connection <- RepoM ask
   rows <-
@@ -238,7 +237,7 @@ insertReminder reminder@Reminder{reminderId = persistedReminderId} = do
       )
     pure reminder
 
-updateTaskState :: TaskId -> Logic.TaskState -> RepoM (Maybe Task)
+updateTaskState :: ItemId -> Logic.TaskState -> RepoM (Maybe Task)
 updateTaskState persistedTaskId nextState = do
   connection <- ask
   rows <-
@@ -271,7 +270,7 @@ toStoredTaskDocument Task{taskTitle, taskNotes, taskState, taskCreatedAt} =
     , storedDocumentCreatedAt = taskCreatedAt
     }
 
-fromStoredTaskDocument :: TaskId -> StoredTaskDocument -> Task
+fromStoredTaskDocument :: ItemId -> StoredTaskDocument -> Task
 fromStoredTaskDocument
   persistedTaskId
   StoredTaskDocument
@@ -282,7 +281,7 @@ fromStoredTaskDocument
     } =
     Logic.Task
       { taskId = persistedTaskId
-      , taskTitle = Logic.TaskTitle storedDocumentTitle
+      , taskTitle = Logic.ItemTitle storedDocumentTitle
       , taskNotes = Logic.TaskNotes <$> storedDocumentNotes
       , taskState = fromStoredTaskState storedDocumentState
       , taskCreatedAt = storedDocumentCreatedAt
@@ -297,7 +296,7 @@ toStoredReminderDocument Reminder{reminderTitle, reminderDeadline, reminderCreat
     , storedReminderCreatedAt = reminderCreatedAt
     }
 
-fromStoredReminderDocument :: ReminderId -> StoredReminderDocument -> Reminder
+fromStoredReminderDocument :: ItemId -> StoredReminderDocument -> Reminder
 fromStoredReminderDocument
   persistedReminderId
   StoredReminderDocument
@@ -307,23 +306,22 @@ fromStoredReminderDocument
     } =
     Logic.Reminder
       { reminderId = persistedReminderId
-      , reminderTitle = Logic.ReminderTitle storedReminderTitle
+      , reminderTitle = Logic.ItemTitle storedReminderTitle
       , reminderDeadline = storedReminderDeadline
       , reminderCreatedAt = storedReminderCreatedAt
       }
 
 hydrateTaskRow :: TaskRow -> IO Task
 hydrateTaskRow row =
-  case Logic.parseTaskId $ rowId row of
+  case Logic.parseItemId $ rowId row of
     Left domainError -> throwIO domainError
     Right persistedTaskId -> fromStoredTaskDocument persistedTaskId <$> decodeTaskRowDocument row
 
 hydrateReminderRow :: ReminderRow -> IO Reminder
 hydrateReminderRow row =
-  case UUID.fromText $ rowReminderId row of
-    Nothing -> throwIO $ userError "Could not parse reminder id"
-    Just uuid ->
-      fromStoredReminderDocument (ReminderId uuid) <$> decodeReminderRowDocument row
+  case Logic.parseItemId $ rowReminderId row of
+    Left domainError -> throwIO domainError
+    Right persistedTaskId -> fromStoredReminderDocument persistedTaskId <$> decodeReminderRowDocument row
 
 decodeTaskRowDocument :: TaskRow -> IO StoredTaskDocument
 decodeTaskRowDocument row =

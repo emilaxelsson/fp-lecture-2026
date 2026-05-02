@@ -45,12 +45,12 @@ listTasks = liftRepo Repository.listTasks
 
 createTask :: Text -> Maybe Text -> LogicM Task
 createTask rawTitle rawNotes = do
-  validatedTitle <- either throwDomainError pure (mkTaskTitle rawTitle)
+  validatedTitle <- either throwDomainError pure (mkItemTitle "Task" rawTitle)
   createdAt <- liftIO getCurrentTime
   newUuid <- liftIO UUID.nextRandom
   let task =
         Task
-          { taskId = TaskId newUuid
+          { taskId = ItemId newUuid
           , taskTitle = validatedTitle
           , taskNotes = normalizeNotes rawNotes
           , taskState = Todo
@@ -60,19 +60,19 @@ createTask rawTitle rawNotes = do
 
 createReminder :: Text -> UTCTime -> LogicM Reminder
 createReminder rawTitle reminderDeadline = do
-  validatedTitle <- either throwDomainError pure (mkReminderTitle rawTitle)
+  validatedTitle <- either throwDomainError pure (mkItemTitle "Reminder" rawTitle)
   createdAt <- liftIO getCurrentTime
   newUuid <- liftIO UUID.nextRandom
   liftRepo $
     Repository.insertReminder
       Reminder
-        { reminderId = ReminderId newUuid
+        { reminderId = ItemId newUuid
         , reminderTitle = validatedTitle
         , reminderDeadline = reminderDeadline
         , reminderCreatedAt = createdAt
         }
 
-updateTaskState :: TaskId -> TaskState -> LogicM Task
+updateTaskState :: ItemId -> TaskState -> LogicM Task
 updateTaskState taskId nextState = do
   liftRepo (Repository.updateTaskState taskId nextState) >>= \case
     Nothing -> throwDomainError $ InvalidTaskId "Task not found"
@@ -87,12 +87,12 @@ throwDomainError domainError =
       { errBody = fromStrict $ encodeUtf8 $ errorMessage domainError
       }
 
-mkTaskTitle :: Text -> Either DomainError TaskTitle
-mkTaskTitle rawTitle
-  | Text.null trimmed = Left $ InvalidTaskTitle "Task titles cannot be empty"
+mkItemTitle :: Text -> Text -> Either DomainError ItemTitle
+mkItemTitle itemName rawTitle
+  | Text.null trimmed = Left $ InvalidTaskTitle $ itemName <> " titles cannot be empty"
   | Text.length trimmed > 120 =
-      Left $ InvalidTaskTitle "Task titles must be at most 120 characters"
-  | otherwise = Right $ TaskTitle trimmed
+      Left $ InvalidTaskTitle $ itemName <> " titles must be at most 120 characters"
+  | otherwise = Right $ ItemTitle trimmed
  where
   trimmed = Text.strip rawTitle
 
@@ -100,12 +100,3 @@ normalizeNotes :: Maybe Text -> Maybe TaskNotes
 normalizeNotes rawNotes = do
   strippedNotes <- Text.strip <$> rawNotes
   if Text.null strippedNotes then Nothing else Just (TaskNotes strippedNotes)
-
-mkReminderTitle :: Text -> Either DomainError ReminderTitle
-mkReminderTitle rawTitle
-  | Text.null trimmed = Left $ InvalidTaskTitle "Reminder titles cannot be empty"
-  | Text.length trimmed > 120 =
-      Left $ InvalidTaskTitle "Reminder titles must be at most 120 characters"
-  | otherwise = Right $ ReminderTitle trimmed
- where
-  trimmed = Text.strip rawTitle
