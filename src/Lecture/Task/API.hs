@@ -3,6 +3,7 @@ module Lecture.Task.API (
   taskApi,
 ) where
 
+import Control.Monad.IO.Class (liftIO)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
 import Data.Time.Clock (UTCTime)
@@ -46,6 +47,7 @@ curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
 -}
 
 -- GET /items
+-- GET /items/agenda
 -- GET /tasks
 -- GET /reminders
 -- POST /tasks
@@ -53,6 +55,7 @@ curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
 -- PUT /tasks/:taskId/state
 data TaskAPI mode = TaskAPI
   { listItemsRoute :: mode :- "items" :> Get '[JSON] [ItemResponse]
+  , listAgendaRoute :: mode :- "items" :> "agenda" :> Get '[JSON] [ItemResponse]
   , listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
   , listRemindersRoute :: mode :- "reminders" :> Get '[JSON] [ReminderResponse]
   , createTaskRoute
@@ -132,6 +135,7 @@ server :: TaskAPI (AsServerT LogicM)
 server =
   TaskAPI
     { listItemsRoute = listItemsHandler
+    , listAgendaRoute = listAgendaHandler
     , listTasksRoute = listTasksHandler
     , listRemindersRoute = listRemindersHandler
     , createTaskRoute = createTaskHandler
@@ -142,6 +146,12 @@ server =
 
 listItemsHandler :: LogicM [ItemResponse]
 listItemsHandler = map toItemResponse <$> Logic.listItems
+
+listAgendaHandler :: LogicM [ItemResponse]
+listAgendaHandler = do
+  items <- Logic.listItems
+  agendaItems <- liftIO (Logic.agendaView items)
+  pure (map toItemResponse agendaItems)
 
 listTasksHandler :: LogicM [TaskResponse]
 listTasksHandler = map toTaskResponse <$> Logic.listTasks
