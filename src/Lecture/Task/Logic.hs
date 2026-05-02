@@ -78,8 +78,9 @@ updateTaskState taskId nextState = do
     Nothing -> throwDomainError $ InvalidTaskId "Task not found"
     Just task -> pure task
 
--- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. (See
--- comment to `RepoM`.)
+-- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. This is
+-- a bit like cheating, because `LogicM` should ideally not know about `ServerError`s, but
+-- it allows us to use a simple monad stack.
 throwDomainError :: (MonadError ServerError m) => DomainError -> m a
 throwDomainError domainError =
   throwError
