@@ -27,6 +27,7 @@ default-extensions:
   - DeriveGeneric
   - DerivingStrategies
   - DerivingVia
+  - DuplicateRecordFields
   - LambdaCase
   - NamedFieldPuns
   - OverloadedStrings

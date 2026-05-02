@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Task Service Demo</title>
+    <title>Task + Reminder Service Demo</title>
     <style>
       :root {
         color-scheme: light;
@@ -11,13 +11,14 @@
         --panel: #fffaf2;
         --panel-strong: #fffdf8;
         --ink: #1f1a17;
-        --muted: #1c1c1c;
+        --muted: #4f4339;
         --accent: #1f6f5f;
         --accent-strong: #154c41;
         --line: #dccfbd;
         --todo: #d7a74d;
         --progress: #2e7fa0;
         --done: #2f8f5b;
+        --reminder: #b04b2f;
         --shadow: 0 20px 50px rgba(61, 41, 21, 0.12);
       }
 
@@ -29,7 +30,7 @@
         margin: 0;
         font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
         color: var(--ink);
-        background: #b6ad9d;
+        background: radial-gradient(circle at 10% 10%, #c5baaa 0, #b6ad9d 44%, #ab9f8c 100%);
         min-height: 100vh;
       }
 
@@ -45,10 +46,12 @@
         border-radius: 18px;
         box-shadow: var(--shadow);
         backdrop-filter: blur(8px);
+        padding: 16px;
       }
 
-      .panel {
-        padding: 16px;
+      h1 {
+        margin: 0 0 14px;
+        font-size: 1.32rem;
       }
 
       h2 {
@@ -61,11 +64,16 @@
         gap: 10px;
       }
 
+      .forms {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
       .form-grid {
         display: grid;
-        grid-template-columns: 1.1fr 1.4fr auto;
+        grid-template-columns: 1fr;
         gap: 10px;
-        align-items: end;
       }
 
       label {
@@ -109,12 +117,6 @@
         transition: transform 120ms ease, background 120ms ease;
       }
 
-      .form-actions {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
       button:hover {
         background: var(--accent-strong);
         transform: translateY(-1px);
@@ -126,18 +128,12 @@
         transform: none;
       }
 
-      .layout {
-        display: grid;
-        gap: 14px;
-        grid-template-columns: minmax(0, 1fr);
-      }
-
       .toolbar {
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 10px;
-        margin-top: 10px;
+        margin-top: 14px;
         margin-bottom: 10px;
       }
 
@@ -148,7 +144,14 @@
         margin: 4px 0 0;
       }
 
-      .task-grid {
+      .columns {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .task-grid,
+      .reminder-grid {
         display: grid;
         gap: 6px;
       }
@@ -156,12 +159,13 @@
       .task-list-head,
       .task-row {
         display: grid;
-        grid-template-columns: minmax(0, 2.1fr) minmax(0, 2.4fr) 140px 180px;
+        grid-template-columns: minmax(0, 2.1fr) minmax(0, 2.4fr) 130px 180px;
         gap: 12px;
         align-items: center;
       }
 
-      .task-list-head {
+      .task-list-head,
+      .reminder-list-head {
         padding: 0 12px 6px;
         color: var(--muted);
         font-size: 0.72rem;
@@ -169,7 +173,8 @@
         text-transform: uppercase;
       }
 
-      .task-row {
+      .task-row,
+      .reminder-row {
         background: rgba(255, 253, 248, 0.92);
         border: 1px solid var(--line);
         border-radius: 14px;
@@ -177,17 +182,28 @@
         box-shadow: 0 8px 18px rgba(61, 41, 21, 0.06);
       }
 
-      .task-main {
+      .reminder-list-head,
+      .reminder-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1fr);
+        gap: 12px;
+        align-items: center;
+      }
+
+      .task-main,
+      .reminder-main {
         min-width: 0;
       }
 
-      .task-title {
+      .task-title,
+      .reminder-title {
         margin: 0;
         font-size: 0.95rem;
         line-height: 1.15;
       }
 
-      .task-id {
+      .task-id,
+      .reminder-task-id {
         margin-top: 3px;
         color: var(--muted);
         font-size: 0.74rem;
@@ -208,15 +224,15 @@
         color: white;
       }
 
-      .task-state-cell {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-      }
-
       .chip.todo { background: var(--todo); }
       .chip.in-progress { background: var(--progress); }
       .chip.done { background: var(--done); }
+      .chip.reminder { background: var(--reminder); }
+
+      .task-state-cell {
+        display: flex;
+        align-items: center;
+      }
 
       .task-notes {
         margin: 0;
@@ -225,19 +241,21 @@
         font-size: 0.82rem;
         white-space: pre-wrap;
         display: -webkit-box;
+        line-clamp: 2;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
       }
 
+      .task-date,
+      .reminder-date {
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
       .task-controls {
         display: flex;
         justify-content: flex-end;
-      }
-
-      .task-date {
-        color: var(--muted);
-        font-size: 0.78rem;
       }
 
       .task-controls label {
@@ -258,12 +276,9 @@
         background: rgba(255, 255, 255, 0.4);
       }
 
-      @media (max-width: 860px) {
-        .layout {
-          grid-template-columns: 1fr;
-        }
-
-        .form-grid {
+      @media (max-width: 960px) {
+        .forms,
+        .columns {
           grid-template-columns: 1fr;
         }
       }
@@ -275,7 +290,8 @@
         }
 
         .panel,
-        .task-row {
+        .task-row,
+        .reminder-row {
           border-radius: 16px;
         }
 
@@ -284,11 +300,13 @@
           align-items: stretch;
         }
 
-        .task-list-head {
+        .task-list-head,
+        .reminder-list-head {
           display: none;
         }
 
-        .task-row {
+        .task-row,
+        .reminder-row {
           grid-template-columns: 1fr;
         }
 
@@ -301,33 +319,61 @@
   <body>
     <div class="shell">
       <section class="panel">
-        <h2>Create a task</h2>
-        <form id="create-form">
-          <div class="form-grid">
-            <label>
-              Title
-              <input id="title" name="title" required maxlength="120" placeholder="Prepare lecture demo">
-            </label>
-            <label>
-              Notes
-              <textarea id="notes" name="notes" placeholder="Optional context for the task"></textarea>
-            </label>
-            <div class="form-actions">
-              <button id="submit-button" type="submit">Add task</button>
-            </div>
-          </div>
-        </form>
-        <p class="message" id="form-message"></p>
-      </section>
+        <h1>Task + reminder service demo</h1>
 
-      <section class="layout">
-        <section>
-          <div class="toolbar">
-            <h2>Current tasks</h2>
-            <button id="refresh-button" type="button">Refresh</button>
-          </div>
-          <div class="task-grid" id="task-list"></div>
-        </section>
+        <div class="forms">
+          <section>
+            <h2>Create a task</h2>
+            <form id="create-task-form">
+              <div class="form-grid">
+                <label>
+                  Title
+                  <input id="title" name="title" required maxlength="120" placeholder="Prepare lecture demo">
+                </label>
+                <label>
+                  Notes
+                  <textarea id="notes" name="notes" placeholder="Optional context for the task"></textarea>
+                </label>
+                <button id="task-submit-button" type="submit">Add task</button>
+              </div>
+            </form>
+            <p class="message" id="task-form-message"></p>
+          </section>
+
+          <section>
+            <h2>Create a reminder</h2>
+            <form id="create-reminder-form">
+              <div class="form-grid">
+                <label>
+                  Title
+                  <input id="reminder-title" name="title" required maxlength="120" placeholder="Call the bank">
+                </label>
+                <label>
+                  Deadline
+                  <input id="reminder-deadline" name="deadline" type="datetime-local" required>
+                </label>
+                <button id="reminder-submit-button" type="submit">Add reminder</button>
+              </div>
+            </form>
+            <p class="message" id="reminder-form-message"></p>
+          </section>
+        </div>
+
+        <div class="toolbar">
+          <h2>Current items</h2>
+          <button id="refresh-button" type="button">Refresh</button>
+        </div>
+
+        <div class="columns">
+          <section>
+            <h2>Tasks</h2>
+            <div class="task-grid" id="task-list"></div>
+          </section>
+          <section>
+            <h2>Reminders</h2>
+            <div class="reminder-grid" id="reminder-list"></div>
+          </section>
+        </div>
       </section>
     </div>
 
@@ -339,10 +385,14 @@
       ];
 
       const taskList = document.getElementById('task-list');
-      const createForm = document.getElementById('create-form');
-      const submitButton = document.getElementById('submit-button');
+      const reminderList = document.getElementById('reminder-list');
+      const createTaskForm = document.getElementById('create-task-form');
+      const createReminderForm = document.getElementById('create-reminder-form');
+      const taskSubmitButton = document.getElementById('task-submit-button');
+      const reminderSubmitButton = document.getElementById('reminder-submit-button');
       const refreshButton = document.getElementById('refresh-button');
-      const formMessage = document.getElementById('form-message');
+      const taskFormMessage = document.getElementById('task-form-message');
+      const reminderFormMessage = document.getElementById('reminder-form-message');
 
       function setMessage(node, text, isError = false) {
         node.textContent = text;
@@ -353,9 +403,40 @@
         return new Date(isoDate).toLocaleString();
       }
 
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#39;');
+      }
+
+      function labelForState(value) {
+        const option = stateOptions.find(candidate => candidate.value === value);
+        return option ? option.label : value;
+      }
+
+      function splitItems(items) {
+        const tasks = [];
+        const reminders = [];
+
+        items.forEach(item => {
+          if (item.tag === 'task' && item.contents) {
+            tasks.push(item.contents);
+          }
+
+          if (item.tag === 'reminder' && item.contents) {
+            reminders.push(item.contents);
+          }
+        });
+
+        return { tasks, reminders };
+      }
+
       function renderTasks(tasks) {
         if (tasks.length === 0) {
-          taskList.innerHTML = '<div class="empty">No tasks yet. Create one to exercise the Servant API.</div>';
+          taskList.innerHTML = '<div class="empty">No tasks yet. Create one to get started.</div>';
           return;
         }
 
@@ -379,11 +460,9 @@
 
           card.innerHTML = `
             <div class="task-main">
-              <div>
-                <h3 class="task-title">${escapeHtml(task.title)}</h3>
-                <div class="task-id">${escapeHtml(task.id)}</div>
-                <p class="task-date">Created ${escapeHtml(formatDate(task.createdAt))}</p>
-              </div>
+              <h3 class="task-title">${escapeHtml(task.title)}</h3>
+              <div class="task-id">${escapeHtml(task.id)}</div>
+              <p class="task-date">Created ${escapeHtml(formatDate(task.createdAt))}</p>
             </div>
             <p class="task-notes">${task.notes ? escapeHtml(task.notes) : 'No notes provided.'}</p>
             <div class="task-state-cell">
@@ -406,40 +485,65 @@
         });
       }
 
-      function escapeHtml(value) {
-        return String(value)
-          .replaceAll('&', '&amp;')
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;')
-          .replaceAll('"', '&quot;')
-          .replaceAll("'", '&#39;');
+      function renderReminders(reminders) {
+        if (reminders.length === 0) {
+          reminderList.innerHTML = '<div class="empty">No reminders yet. Add one to get started.</div>';
+          return;
+        }
+
+        reminderList.innerHTML = `
+          <div class="reminder-list-head">
+            <span>Reminder</span>
+            <span>Deadline</span>
+            <span>Created</span>
+          </div>
+        `;
+
+        reminders
+          .slice()
+          .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
+          .forEach(reminder => {
+            const card = document.createElement('article');
+            card.className = 'reminder-row';
+
+            card.innerHTML = `
+              <div class="reminder-main">
+                <h3 class="reminder-title">${escapeHtml(reminder.title)}</h3>
+                <div class="reminder-task-id">${escapeHtml(reminder.id)}</div>
+                <span class="chip reminder">Reminder</span>
+              </div>
+              <p class="reminder-date">Due ${escapeHtml(formatDate(reminder.deadline))}</p>
+              <p class="reminder-date">${escapeHtml(formatDate(reminder.createdAt))}</p>
+            `;
+
+            reminderList.appendChild(card);
+          });
       }
 
-      function labelForState(value) {
-        const option = stateOptions.find(candidate => candidate.value === value);
-        return option ? option.label : value;
-      }
-
-      async function loadTasks() {
+      async function loadItems() {
         try {
-          const response = await fetch('/tasks');
+          const response = await fetch('/items');
           if (!response.ok) {
             throw new Error(`Request failed with status ${response.status}`);
           }
 
-          const tasks = await response.json();
+          const items = await response.json();
+          const { tasks, reminders } = splitItems(items);
+
           renderTasks(tasks);
+          renderReminders(reminders);
         } catch (error) {
           taskList.innerHTML = '<div class="empty">Could not load tasks.</div>';
+          reminderList.innerHTML = '<div class="empty">Could not load reminders.</div>';
         }
       }
 
       async function createTask(event) {
         event.preventDefault();
-        submitButton.disabled = true;
-        setMessage(formMessage, 'Creating task...');
+        taskSubmitButton.disabled = true;
+        setMessage(taskFormMessage, 'Creating task...');
 
-        const formData = new FormData(createForm);
+        const formData = new FormData(createTaskForm);
         const payload = {
           title: String(formData.get('title') || '').trim(),
           notes: String(formData.get('notes') || '').trim() || null
@@ -457,13 +561,60 @@
             throw new Error(message || `Request failed with status ${response.status}`);
           }
 
-          createForm.reset();
-          setMessage(formMessage, 'Task created.');
-          await loadTasks();
+          createTaskForm.reset();
+          setMessage(taskFormMessage, 'Task created.');
+          await loadItems();
         } catch (error) {
-          setMessage(formMessage, error.message, true);
+          setMessage(taskFormMessage, error.message, true);
         } finally {
-          submitButton.disabled = false;
+          taskSubmitButton.disabled = false;
+        }
+      }
+
+      async function createReminder(event) {
+        event.preventDefault();
+        reminderSubmitButton.disabled = true;
+        setMessage(reminderFormMessage, 'Creating reminder...');
+
+        const formData = new FormData(createReminderForm);
+        const title = String(formData.get('title') || '').trim();
+        const localDeadline = String(formData.get('deadline') || '');
+
+        try {
+          if (!title) {
+            throw new Error('Title is required.');
+          }
+
+          if (!localDeadline) {
+            throw new Error('Deadline is required.');
+          }
+
+          const deadline = new Date(localDeadline);
+          if (Number.isNaN(deadline.getTime())) {
+            throw new Error('Deadline format is invalid.');
+          }
+
+          const response = await fetch('/reminders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              title,
+              deadline: deadline.toISOString()
+            })
+          });
+
+          if (!response.ok) {
+            const message = await response.text();
+            throw new Error(message || `Request failed with status ${response.status}`);
+          }
+
+          createReminderForm.reset();
+          setMessage(reminderFormMessage, 'Reminder saved.');
+          await loadItems();
+        } catch (error) {
+          setMessage(reminderFormMessage, error.message, true);
+        } finally {
+          reminderSubmitButton.disabled = false;
         }
       }
 
@@ -480,15 +631,16 @@
             throw new Error(message || `Request failed with status ${response.status}`);
           }
 
-          await loadTasks();
+          await loadItems();
         } catch (error) {
           console.error(error);
         }
       }
 
-      createForm.addEventListener('submit', createTask);
-      refreshButton.addEventListener('click', loadTasks);
-      loadTasks();
+      createTaskForm.addEventListener('submit', createTask);
+      createReminderForm.addEventListener('submit', createReminder);
+      refreshButton.addEventListener('click', loadItems);
+      loadItems();
     </script>
   </body>
 </html>

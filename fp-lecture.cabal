@@ -30,6 +30,7 @@ library
       DeriveGeneric
       DerivingStrategies
       DerivingVia
+      DuplicateRecordFields
       LambdaCase
       NamedFieldPuns
       OverloadedStrings
@@ -64,6 +65,7 @@ executable fp-lecture
       DeriveGeneric
       DerivingStrategies
       DerivingVia
+      DuplicateRecordFields
       LambdaCase
       NamedFieldPuns
       OverloadedStrings
