@@ -144,28 +144,21 @@
         margin: 4px 0 0;
       }
 
-      .columns {
-        display: grid;
-        gap: 14px;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-
-      .task-grid,
-      .reminder-grid {
+      .item-grid {
         display: grid;
         gap: 6px;
       }
 
-      .task-list-head,
-      .task-row {
+      .item-list-head,
+      .task-row,
+      .reminder-row {
         display: grid;
-        grid-template-columns: minmax(0, 2.1fr) minmax(0, 2.4fr) 130px 180px;
+        grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.8fr) 130px 180px;
         gap: 12px;
         align-items: center;
       }
 
-      .task-list-head,
-      .reminder-list-head {
+      .item-list-head {
         padding: 0 12px 6px;
         color: var(--muted);
         font-size: 0.72rem;
@@ -180,14 +173,6 @@
         border-radius: 14px;
         padding: 10px 12px;
         box-shadow: 0 8px 18px rgba(61, 41, 21, 0.06);
-      }
-
-      .reminder-list-head,
-      .reminder-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1fr);
-        gap: 12px;
-        align-items: center;
       }
 
       .task-main,
@@ -253,6 +238,12 @@
         font-size: 0.78rem;
       }
 
+      .item-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
       .task-controls {
         display: flex;
         justify-content: flex-end;
@@ -277,8 +268,7 @@
       }
 
       @media (max-width: 960px) {
-        .forms,
-        .columns {
+        .forms {
           grid-template-columns: 1fr;
         }
       }
@@ -300,8 +290,7 @@
           align-items: stretch;
         }
 
-        .task-list-head,
-        .reminder-list-head {
+        .item-list-head {
           display: none;
         }
 
@@ -364,16 +353,7 @@
           <button id="refresh-button" type="button">Refresh</button>
         </div>
 
-        <div class="columns">
-          <section>
-            <h2>Tasks</h2>
-            <div class="task-grid" id="task-list"></div>
-          </section>
-          <section>
-            <h2>Reminders</h2>
-            <div class="reminder-grid" id="reminder-list"></div>
-          </section>
-        </div>
+        <div class="item-grid" id="item-list"></div>
       </section>
     </div>
 
@@ -384,8 +364,7 @@
         { value: 'done', label: 'Done' }
       ];
 
-      const taskList = document.getElementById('task-list');
-      const reminderList = document.getElementById('reminder-list');
+      const itemList = document.getElementById('item-list');
       const createTaskForm = document.getElementById('create-task-form');
       const createReminderForm = document.getElementById('create-reminder-form');
       const taskSubmitButton = document.getElementById('task-submit-button');
@@ -417,106 +396,83 @@
         return option ? option.label : value;
       }
 
-      function splitItems(items) {
-        const tasks = [];
-        const reminders = [];
-
-        items.forEach(item => {
-          if (item.tag === 'task' && item.contents) {
-            tasks.push(item.contents);
-          }
-
-          if (item.tag === 'reminder' && item.contents) {
-            reminders.push(item.contents);
-          }
-        });
-
-        return { tasks, reminders };
-      }
-
-      function renderTasks(tasks) {
-        if (tasks.length === 0) {
-          taskList.innerHTML = '<div class="empty">No tasks yet. Create one to get started.</div>';
+      function renderItems(items) {
+        if (items.length === 0) {
+          itemList.innerHTML = '<div class="empty">No items yet. Create a task or reminder to get started.</div>';
           return;
         }
 
-        taskList.innerHTML = `
-          <div class="task-list-head">
-            <span>Task</span>
-            <span>Notes</span>
-            <span>Status</span>
-            <span>Update</span>
+        itemList.innerHTML = `
+          <div class="item-list-head">
+            <span>Item</span>
+            <span>Details</span>
+            <span>Meta</span>
+            <span>Action</span>
           </div>
         `;
 
-        tasks.forEach(task => {
-          const card = document.createElement('article');
-          card.className = 'task-row';
-
-          const options = stateOptions.map(option => {
-            const selected = option.value === task.state ? ' selected' : '';
-            return `<option value="${option.value}"${selected}>${option.label}</option>`;
-          }).join('');
-
-          card.innerHTML = `
-            <div class="task-main">
-              <h3 class="task-title">${escapeHtml(task.title)}</h3>
-              <div class="task-id">${escapeHtml(task.id)}</div>
-              <p class="task-date">Created ${escapeHtml(formatDate(task.createdAt))}</p>
-            </div>
-            <p class="task-notes">${task.notes ? escapeHtml(task.notes) : 'No notes provided.'}</p>
-            <div class="task-state-cell">
-              <span class="chip ${task.state}">${labelForState(task.state)}</span>
-            </div>
-            <div class="task-controls">
-              <label>
-                State
-                <select data-task-id="${task.id}">${options}</select>
-              </label>
-            </div>
-          `;
-
-          const select = card.querySelector('select');
-          select.addEventListener('change', async event => {
-            await updateTaskState(task.id, event.target.value);
-          });
-
-          taskList.appendChild(card);
-        });
-      }
-
-      function renderReminders(reminders) {
-        if (reminders.length === 0) {
-          reminderList.innerHTML = '<div class="empty">No reminders yet. Add one to get started.</div>';
-          return;
-        }
-
-        reminderList.innerHTML = `
-          <div class="reminder-list-head">
-            <span>Reminder</span>
-            <span>Deadline</span>
-            <span>Created</span>
-          </div>
-        `;
-
-        reminders
+        items
           .slice()
-          .sort((a, b) => new Date(a.deadline).getTime() - new Date(b.deadline).getTime())
-          .forEach(reminder => {
+          .sort((left, right) => {
+            const leftTime = new Date(left.contents.createdAt || left.contents.deadline).getTime();
+            const rightTime = new Date(right.contents.createdAt || right.contents.deadline).getTime();
+            return rightTime - leftTime;
+          })
+          .forEach(item => {
             const card = document.createElement('article');
-            card.className = 'reminder-row';
+            if (item.tag === 'task' && item.contents) {
+              const task = item.contents;
+              card.className = 'task-row';
 
-            card.innerHTML = `
-              <div class="reminder-main">
-                <h3 class="reminder-title">${escapeHtml(reminder.title)}</h3>
-                <div class="reminder-task-id">${escapeHtml(reminder.id)}</div>
-                <span class="chip reminder">Reminder</span>
-              </div>
-              <p class="reminder-date">Due ${escapeHtml(formatDate(reminder.deadline))}</p>
-              <p class="reminder-date">${escapeHtml(formatDate(reminder.createdAt))}</p>
-            `;
+              const options = stateOptions.map(option => {
+                const selected = option.value === task.state ? ' selected' : '';
+                return `<option value="${option.value}"${selected}>${option.label}</option>`;
+              }).join('');
 
-            reminderList.appendChild(card);
+              card.innerHTML = `
+                <div class="task-main">
+                  <h3 class="task-title">${escapeHtml(task.title)}</h3>
+                  <div class="task-id">${escapeHtml(task.id)}</div>
+                  <span class="chip ${task.state}">${labelForState(task.state)}</span>
+                </div>
+                <p class="task-notes">${task.notes ? escapeHtml(task.notes) : 'No notes provided.'}</p>
+                <div class="item-meta">
+                  <p class="task-date">Created ${escapeHtml(formatDate(task.createdAt))}</p>
+                </div>
+                <div class="task-controls">
+                  <label>
+                    State
+                    <select data-task-id="${task.id}">${options}</select>
+                  </label>
+                </div>
+              `;
+
+              const select = card.querySelector('select');
+              select.addEventListener('change', async event => {
+                await updateTaskState(task.id, event.target.value);
+              });
+
+              itemList.appendChild(card);
+              return;
+            }
+
+            if (item.tag === 'reminder' && item.contents) {
+              const reminder = item.contents;
+              card.className = 'reminder-row';
+              card.innerHTML = `
+                <div class="reminder-main">
+                  <h3 class="reminder-title">${escapeHtml(reminder.title)}</h3>
+                  <div class="reminder-task-id">${escapeHtml(reminder.id)}</div>
+                  <span class="chip reminder">Reminder</span>
+                </div>
+                <p class="reminder-date">Due ${escapeHtml(formatDate(reminder.deadline))}</p>
+                <div class="item-meta">
+                  <p class="reminder-date">Created ${escapeHtml(formatDate(reminder.createdAt))}</p>
+                </div>
+                <div class="task-controls"></div>
+              `;
+              itemList.appendChild(card);
+            }
           });
       }
 
@@ -528,13 +484,9 @@
           }
 
           const items = await response.json();
-          const { tasks, reminders } = splitItems(items);
-
-          renderTasks(tasks);
-          renderReminders(reminders);
+          renderItems(items);
         } catch (error) {
-          taskList.innerHTML = '<div class="empty">Could not load tasks.</div>';
-          reminderList.innerHTML = '<div class="empty">Could not load reminders.</div>';
+          itemList.innerHTML = '<div class="empty">Could not load items.</div>';
         }
       }
 
