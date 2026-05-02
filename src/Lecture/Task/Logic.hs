@@ -8,7 +8,6 @@ module Lecture.Task.Logic
   , createTask
   , updateTaskState
   , throwDomainError
-  , setTaskState
   , parseTaskId
   )
 where
@@ -20,7 +19,6 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
 import Data.Time.Clock (getCurrentTime)
-import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUID
 import Servant (ServerError, err400, errBody)
 
@@ -63,9 +61,6 @@ throwDomainError domainError =
       { errBody = fromStrict $ encodeUtf8 $ errorMessage domainError
       }
 
-setTaskState :: TaskState -> Task -> Task
-setTaskState nextState task = task { taskState = nextState }
-
 mkTaskTitle :: Text -> Either DomainError TaskTitle
 mkTaskTitle rawTitle
   | Text.null trimmed = Left $ InvalidTaskTitle "Task titles cannot be empty"
@@ -78,10 +73,3 @@ normalizeNotes :: Maybe Text -> Maybe TaskNotes
 normalizeNotes rawNotes = do
   strippedNotes <- Text.strip <$> rawNotes
   if Text.null strippedNotes then Nothing else Just (TaskNotes strippedNotes)
-
-parseTaskId :: Text -> Either DomainError TaskId
-parseTaskId rawTaskId =
-  maybe
-    (Left (InvalidTaskId "Task ids must be UUIDs"))
-    (Right . TaskId)
-    (UUID.fromText rawTaskId)

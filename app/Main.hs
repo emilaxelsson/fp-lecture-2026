@@ -16,7 +16,7 @@ main = do
   let repository = mkRepository connection
 
   putStrLn "Task service listening on http://localhost:8080"
-  run 8080 (genericServeT (runRepositoryM repository . runLogicM) server)
+  run 8080 $ genericServeT (runRepositoryM repository . runLogicM) server
 
 mkRepository :: Connection -> TaskRepository IO
 mkRepository connection =

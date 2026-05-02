@@ -46,7 +46,6 @@ import Database.SQLite.Simple
   )
 import GHC.Generics (Generic)
 
-import qualified Lecture.Task.Logic as Logic
 import Lecture.Task.Logic.Types (Task (..), TaskId)
 import qualified Lecture.Task.Logic.Types as Logic
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
@@ -134,11 +133,12 @@ toStoredTaskDocument Task { taskTitle, taskNotes, taskState, taskCreatedAt } =
 fromStoredTaskDocument :: TaskId -> StoredTaskDocument -> Task
 fromStoredTaskDocument persistedTaskId StoredTaskDocument { storedDocumentTitle, storedDocumentNotes, storedDocumentState, storedDocumentCreatedAt } =
   Logic.Task
-    persistedTaskId
-    (Logic.TaskTitle storedDocumentTitle)
-    (Logic.TaskNotes <$> storedDocumentNotes)
-    (fromStoredTaskState storedDocumentState)
-    storedDocumentCreatedAt
+    { taskId = persistedTaskId
+    , taskTitle = Logic.TaskTitle storedDocumentTitle
+    , taskNotes = Logic.TaskNotes <$> storedDocumentNotes
+    , taskState = fromStoredTaskState storedDocumentState
+    , taskCreatedAt = storedDocumentCreatedAt
+    }
 
 decodeStoredTaskDocument :: Text -> Either String StoredTaskDocument
 decodeStoredTaskDocument = eitherDecodeStrict' . Text.encodeUtf8
@@ -169,29 +169,37 @@ insertTask task = do
 
 updateTaskState :: TaskId -> Logic.TaskState -> RepositoryM (Maybe Task)
 updateTaskState persistedTaskId nextState = do
-  existingTask <- findTask persistedTaskId
-  case existingTask of
-    Nothing -> pure Nothing
-    Just task -> do
-      let updatedTask = Logic.setTaskState nextState task
-      connection <- ask
-      liftIO $ execute
+  connection <- ask
+  rows <- liftIO $ query connection "SELECT id, doc FROM tasks WHERE id = ?" (Only (asText persistedTaskId))
+  case rows of
+    [] -> pure Nothing
+    row : _ -> liftIO $ do
+      document <- decodeTaskRowDocument row
+      let updatedDocument = updateStoredTaskState nextState document
+      execute
         connection
         "UPDATE tasks SET doc = ? WHERE id = ?"
-        ( encodeStoredTaskDocumentText (toStoredTaskDocument updatedTask)
+        ( encodeStoredTaskDocumentText updatedDocument
         , asText persistedTaskId
         )
-      pure (Just updatedTask)
+      pure (Just (fromStoredTaskDocument persistedTaskId updatedDocument))
 
 hydrateRow :: TaskRow -> IO Task
 hydrateRow row =
   case Logic.parseTaskId $ rowId row of
     Left domainError -> throwIO $ userError $ Text.unpack $ Logic.errorMessage domainError
-    Right persistedTaskId ->
-      case decodeStoredTaskDocument $ rowDocument row of
-        Left decodeError ->
-          throwIO $ userError ("Could not decode task document: " <> decodeError)
-        Right document -> pure $ fromStoredTaskDocument persistedTaskId document
+    Right persistedTaskId -> fromStoredTaskDocument persistedTaskId <$> decodeTaskRowDocument row
+
+decodeTaskRowDocument :: TaskRow -> IO StoredTaskDocument
+decodeTaskRowDocument row =
+  case decodeStoredTaskDocument $ rowDocument row of
+    Left decodeError ->
+      throwIO $ userError ("Could not decode task document: " <> decodeError)
+    Right document -> pure document
+
+updateStoredTaskState :: Logic.TaskState -> StoredTaskDocument -> StoredTaskDocument
+updateStoredTaskState nextState document =
+  document { storedDocumentState = toStoredTaskState nextState }
 
 fromLegacy :: StoredTaskDocumentV1 -> StoredTaskDocument
 fromLegacy legacyDocument =

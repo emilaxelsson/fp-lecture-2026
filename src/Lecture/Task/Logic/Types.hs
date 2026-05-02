@@ -1,4 +1,5 @@
 {-# LANGUAGE DerivingStrategies #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 module Lecture.Task.Logic.Types
   ( Task (..)
@@ -7,6 +8,7 @@ module Lecture.Task.Logic.Types
   , TaskState (..)
   , TaskTitle (..)
   , DomainError (..)
+  , parseTaskId
   )
 where
 
@@ -50,3 +52,10 @@ data DomainError
   = InvalidTaskTitle { errorMessage :: Text }
   | InvalidTaskId { errorMessage :: Text }
   deriving stock (Eq, Show)
+
+parseTaskId :: Text -> Either DomainError TaskId
+parseTaskId rawTaskId =
+  maybe
+    (Left (InvalidTaskId "Task ids must be UUIDs"))
+    (Right . TaskId)
+    (UUID.fromText rawTaskId)
