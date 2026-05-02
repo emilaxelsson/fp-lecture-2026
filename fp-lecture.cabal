@@ -25,6 +25,16 @@ library
       Paths_fp_lecture
   hs-source-dirs:
       src
+  default-extensions:
+      DataKinds
+      DeriveGeneric
+      DerivingStrategies
+      DerivingVia
+      LambdaCase
+      NamedFieldPuns
+      OverloadedStrings
+      TypeApplications
+      TypeOperators
   ghc-options: -Wall
   build-depends:
       aeson
@@ -49,6 +59,16 @@ executable fp-lecture
       Paths_fp_lecture
   hs-source-dirs:
       app
+  default-extensions:
+      DataKinds
+      DeriveGeneric
+      DerivingStrategies
+      DerivingVia
+      LambdaCase
+      NamedFieldPuns
+      OverloadedStrings
+      TypeApplications
+      TypeOperators
   ghc-options: -Wall
   build-depends:
       aeson

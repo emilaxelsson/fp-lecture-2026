@@ -1,6 +1,3 @@
-{-# LANGUAGE DerivingStrategies #-}
-{-# LANGUAGE OverloadedStrings #-}
-
 module Lecture.Task.Logic.Types
   ( Task (..)
   , TaskId (..)

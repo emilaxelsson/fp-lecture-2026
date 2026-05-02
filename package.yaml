@@ -22,6 +22,17 @@ dependencies:
 ghc-options:
   - -Wall
 
+default-extensions:
+  - DataKinds
+  - DeriveGeneric
+  - DerivingStrategies
+  - DerivingVia
+  - LambdaCase
+  - NamedFieldPuns
+  - OverloadedStrings
+  - TypeApplications
+  - TypeOperators
+
 library:
   source-dirs: src
   language: GHC2021
