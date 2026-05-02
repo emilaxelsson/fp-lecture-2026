@@ -5,7 +5,6 @@ module Lecture.Task.Logic (
   createTask,
   updateTaskState,
   throwDomainError,
-  parseTaskId,
 ) where
 
 import Control.Monad.Except (MonadError, throwError)
@@ -50,14 +49,11 @@ createTask rawTitle rawNotes = do
           }
   liftRepo $ Repository.insertTask task
 
-updateTaskState :: Text -> TaskState -> LogicM Task
-updateTaskState rawTaskId nextState = do
-  case parseTaskId rawTaskId of
-    Left err -> throwDomainError err
-    Right taskId ->
-      liftRepo (Repository.updateTaskState taskId nextState) >>= \case
-        Nothing -> throwDomainError $ InvalidTaskId "Task not found"
-        Just task -> pure task
+updateTaskState :: TaskId -> TaskState -> LogicM Task
+updateTaskState taskId nextState = do
+  liftRepo (Repository.updateTaskState taskId nextState) >>= \case
+    Nothing -> throwDomainError $ InvalidTaskId "Task not found"
+    Just task -> pure task
 
 -- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. (See
 -- comment to `RepoM`.)

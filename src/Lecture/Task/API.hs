@@ -11,9 +11,9 @@ import Servant
 import Servant.Server.Generic (AsServerT)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
-import Lecture.Task.Logic (LogicM)
+import Lecture.Task.Logic (LogicM, throwDomainError)
 import Lecture.Task.Logic qualified as Logic
-import Lecture.Task.Logic.Types (Task (..))
+import Lecture.Task.Logic.Types (Task (..), parseTaskId)
 import Lecture.Task.Logic.Types qualified as Logic
 import Utils (asText)
 
@@ -103,7 +103,9 @@ createTaskHandler CreateTaskRequest{requestTitle, requestNotes} =
 
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
 updateTaskStateHandler rawTaskId UpdateTaskStateRequest{requestState} =
-  toTaskResponse <$> Logic.updateTaskState rawTaskId (fromTaskStateDto requestState)
+  case parseTaskId rawTaskId of
+    Left err -> throwDomainError err
+    Right taskId -> toTaskResponse <$> Logic.updateTaskState taskId (fromTaskStateDto requestState)
 
 ------------------------------------------------------------------------------------------
 -- Local conversions
