@@ -1,3 +1,5 @@
+{-# OPTIONS_GHC -Wno-ambiguous-fields #-}
+
 module Lecture.Task.Repository (
   RepoM,
   runRepoM,
@@ -11,6 +13,8 @@ module Lecture.Task.Repository (
   insertTask,
   updateTaskState,
 ) where
+
+import Prelude hiding (id)
 
 import Control.Exception (throwIO)
 import Control.Monad.IO.Class (MonadIO (..))
@@ -66,27 +70,27 @@ data TaskState
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "" TaskState)
 
-data StoredTaskDocument = StoredTaskDocument
-  { storedDocumentTitle :: Text
-  , storedDocumentNotes :: Maybe Text
-  , storedDocumentState :: TaskState
-  , storedDocumentCreatedAt :: UTCTime
+data TaskDocument = TaskDocument
+  { title :: Text
+  , notes :: Maybe Text
+  , state :: TaskState
+  , createdAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "storedDocument" StoredTaskDocument)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" TaskDocument)
 
-data StoredReminderDocument = StoredReminderDocument
-  { storedReminderTitle :: Text
-  , storedReminderDeadline :: UTCTime
-  , storedReminderCreatedAt :: UTCTime
+data ReminderDocument = ReminderDocument
+  { title :: Text
+  , deadline :: UTCTime
+  , createdAt :: UTCTime
   }
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON, ToJSON) via (PrefixedFields "storedReminder" StoredReminderDocument)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" ReminderDocument)
 
 data ItemRow = ItemRow
-  { rowId :: Text
-  , rowKind :: Text
-  , rowDocument :: Text
+  { id :: Text
+  , kind :: Text
+  , document :: Text
   }
 
 instance FromRow ItemRow where
@@ -122,147 +126,148 @@ listReminders = do
   liftIO $ mapM hydrateReminderRow rows
 
 findTask :: ItemId -> RepoM (Maybe Task)
-findTask persistedTaskId = do
+findTask id = do
   connection <- RepoM ask
   rows <-
     liftIO $
       query
         connection
         "SELECT id, kind, doc FROM items WHERE id = ? AND kind = 'task'"
-        (Only (asText persistedTaskId))
+        (Only (asText id))
   case rows of
     [] -> pure Nothing
     row : _ -> liftIO $ Just <$> hydrateTaskRow row
 
 insertTask :: Task -> RepoM Task
-insertTask task@Task{id = persistedTaskId} = do
+insertTask task@Task{id} = do
   connection <- RepoM ask
   liftIO $ do
     execute
       connection
       "INSERT INTO items (id, kind, doc) VALUES (?, 'task', ?)"
-      (asText persistedTaskId, encodeStoredTaskDocumentText (toStoredTaskDocument task))
+      (asText id, encodeStoredTaskDocumentText (toStoredTaskDocument task))
     pure task
 
 insertReminder :: Reminder -> RepoM Reminder
-insertReminder reminder@Reminder{id = persistedReminderId} = do
+insertReminder reminder@Reminder{id} = do
   connection <- RepoM ask
   liftIO $ do
     execute
       connection
       "INSERT INTO items (id, kind, doc) VALUES (?, 'reminder', ?)"
-      ( asText persistedReminderId
+      ( asText id
       , encodeStoredReminderDocumentText (toStoredReminderDocument reminder)
       )
     pure reminder
 
 updateTaskState :: ItemId -> Logic.TaskState -> RepoM (Maybe Task)
-updateTaskState persistedTaskId nextState = do
+updateTaskState id nextState = do
   connection <- ask
   rows <-
     liftIO $
       query
         connection
         "SELECT id, kind, doc FROM items WHERE id = ? AND kind = 'task'"
-        (Only (asText persistedTaskId))
+        (Only (asText id))
   case rows of
     [] -> pure Nothing
     row : _ -> liftIO $ do
       document <- decodeTaskRowDocument row
-      let updatedDocument = document{storedDocumentState = toStoredTaskState nextState}
+      let updatedDocument :: TaskDocument
+          updatedDocument = document{state = toStoredTaskState nextState}
       execute
         connection
         "UPDATE items SET doc = ? WHERE id = ?"
         ( encodeStoredTaskDocumentText updatedDocument
-        , asText persistedTaskId
+        , asText id
         )
-      pure $ Just $ fromStoredTaskDocument persistedTaskId updatedDocument
+      pure $ Just $ fromStoredTaskDocument id updatedDocument
 
 ------------------------------------------------------------------------------------------
 -- Local conversions
 ------------------------------------------------------------------------------------------
 
-toStoredTaskDocument :: Task -> StoredTaskDocument
+toStoredTaskDocument :: Task -> TaskDocument
 toStoredTaskDocument Task{title, notes, state, createdAt} =
-  StoredTaskDocument
-    { storedDocumentTitle = asText title
-    , storedDocumentNotes = asText <$> notes
-    , storedDocumentState = toStoredTaskState state
-    , storedDocumentCreatedAt = createdAt
+  TaskDocument
+    { title = asText title
+    , notes = asText <$> notes
+    , state = toStoredTaskState state
+    , createdAt = createdAt
     }
 
-fromStoredTaskDocument :: ItemId -> StoredTaskDocument -> Task
+fromStoredTaskDocument :: ItemId -> TaskDocument -> Task
 fromStoredTaskDocument
-  persistedTaskId
-  StoredTaskDocument
-    { storedDocumentTitle
-    , storedDocumentNotes
-    , storedDocumentState
-    , storedDocumentCreatedAt
+  id
+  TaskDocument
+    { title
+    , notes
+    , state
+    , createdAt
     } =
     Logic.Task
-      { id = persistedTaskId
-      , title = Logic.ItemTitle storedDocumentTitle
-      , notes = Logic.TaskNotes <$> storedDocumentNotes
-      , state = fromStoredTaskState storedDocumentState
-      , createdAt = storedDocumentCreatedAt
+      { id
+      , title = Logic.ItemTitle title
+      , notes = Logic.TaskNotes <$> notes
+      , state = fromStoredTaskState state
+      , createdAt
       }
 
-toStoredReminderDocument :: Reminder -> StoredReminderDocument
+toStoredReminderDocument :: Reminder -> ReminderDocument
 toStoredReminderDocument Reminder{title, deadline, createdAt} =
-  StoredReminderDocument
-    { storedReminderTitle = asText title
-    , storedReminderDeadline = deadline
-    , storedReminderCreatedAt = createdAt
+  ReminderDocument
+    { title = asText title
+    , deadline
+    , createdAt
     }
 
-fromStoredReminderDocument :: ItemId -> StoredReminderDocument -> Reminder
+fromStoredReminderDocument :: ItemId -> ReminderDocument -> Reminder
 fromStoredReminderDocument
-  persistedReminderId
-  StoredReminderDocument
-    { storedReminderTitle
-    , storedReminderDeadline
-    , storedReminderCreatedAt
+  id
+  ReminderDocument
+    { title
+    , deadline
+    , createdAt
     } =
     Logic.Reminder
-      { id = persistedReminderId
-      , title = Logic.ItemTitle storedReminderTitle
-      , deadline = storedReminderDeadline
-      , createdAt = storedReminderCreatedAt
+      { id
+      , title = Logic.ItemTitle title
+      , deadline
+      , createdAt
       }
 
 hydrateItemRow :: ItemRow -> IO Item
-hydrateItemRow row =
-  case rowKind row of
+hydrateItemRow row@ItemRow{kind} =
+  case kind of
     "task" -> TaskItem <$> hydrateTaskRow row
     "reminder" -> ReminderItem <$> hydrateReminderRow row
     unknownKind -> throwIO $ userError $ "Unknown item kind: " <> show unknownKind
 
 hydrateTaskRow :: ItemRow -> IO Task
-hydrateTaskRow row =
-  case Logic.parseItemId $ rowId row of
+hydrateTaskRow row@ItemRow{id} =
+  case Logic.parseItemId id of
     Left domainError -> throwIO domainError
-    Right persistedTaskId -> fromStoredTaskDocument persistedTaskId <$> decodeTaskRowDocument row
+    Right id' -> fromStoredTaskDocument id' <$> decodeTaskRowDocument row
 
 hydrateReminderRow :: ItemRow -> IO Reminder
-hydrateReminderRow row =
-  case Logic.parseItemId $ rowId row of
+hydrateReminderRow row@ItemRow{id} =
+  case Logic.parseItemId id of
     Left domainError -> throwIO domainError
-    Right persistedTaskId -> fromStoredReminderDocument persistedTaskId <$> decodeReminderRowDocument row
+    Right id' -> fromStoredReminderDocument id' <$> decodeReminderRowDocument row
 
-decodeTaskRowDocument :: ItemRow -> IO StoredTaskDocument
-decodeTaskRowDocument row =
-  case eitherDecodeStrict' $ Text.encodeUtf8 $ rowDocument row of
+decodeTaskRowDocument :: ItemRow -> IO TaskDocument
+decodeTaskRowDocument ItemRow{document} =
+  case eitherDecodeStrict' $ Text.encodeUtf8 document of
     Left decodeError ->
       throwIO $ userError $ "Could not decode task document: " <> decodeError
-    Right document -> pure document
+    Right doc -> pure doc
 
-decodeReminderRowDocument :: ItemRow -> IO StoredReminderDocument
-decodeReminderRowDocument row =
-  case eitherDecodeStrict' $ Text.encodeUtf8 $ rowDocument row of
+decodeReminderRowDocument :: ItemRow -> IO ReminderDocument
+decodeReminderRowDocument ItemRow{document} =
+  case eitherDecodeStrict' $ Text.encodeUtf8 document of
     Left decodeError ->
       throwIO $ userError $ "Could not decode reminder document: " <> decodeError
-    Right document -> pure document
+    Right doc -> pure doc
 
 toStoredTaskState :: Logic.TaskState -> TaskState
 toStoredTaskState Logic.Todo = Todo
@@ -274,13 +279,13 @@ fromStoredTaskState Todo = Logic.Todo
 fromStoredTaskState InProgress = Logic.InProgress
 fromStoredTaskState Done = Logic.Done
 
-encodeStoredTaskDocumentText :: StoredTaskDocument -> Text
+encodeStoredTaskDocumentText :: TaskDocument -> Text
 encodeStoredTaskDocumentText =
   LazyText.toStrict
     . LazyText.decodeUtf8
     . encode
 
-encodeStoredReminderDocumentText :: StoredReminderDocument -> Text
+encodeStoredReminderDocumentText :: ReminderDocument -> Text
 encodeStoredReminderDocumentText =
   LazyText.toStrict
     . LazyText.decodeUtf8
