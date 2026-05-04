@@ -182,7 +182,8 @@
 
       .item-list-head,
       .task-row,
-      .reminder-row {
+      .reminder-row,
+      .meeting-row {
         display: grid;
         grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.8fr) 130px 180px;
         gap: 12px;
@@ -198,7 +199,8 @@
       }
 
       .task-row,
-      .reminder-row {
+      .reminder-row,
+      .meeting-row {
         background: rgba(255, 253, 248, 0.92);
         border: 1px solid var(--line);
         border-radius: 14px;
@@ -207,19 +209,22 @@
       }
 
       .task-main,
-      .reminder-main {
+      .reminder-main,
+      .meeting-main {
         min-width: 0;
       }
 
       .task-title,
-      .reminder-title {
+      .reminder-title,
+      .meeting-title {
         margin: 0;
         font-size: 0.95rem;
         line-height: 1.15;
       }
 
       .task-id,
-      .reminder-task-id {
+      .reminder-task-id,
+      .meeting-item-id {
         margin-top: 3px;
         color: var(--muted);
         font-size: 0.74rem;
@@ -244,6 +249,7 @@
       .chip.in-progress { background: var(--progress); }
       .chip.done { background: var(--done); }
       .chip.reminder { background: var(--reminder); }
+      .chip.meeting { background: var(--accent-strong); }
 
       .task-state-cell {
         display: flex;
@@ -264,7 +270,8 @@
       }
 
       .task-date,
-      .reminder-date {
+      .reminder-date,
+      .meeting-date {
         color: var(--muted);
         font-size: 0.78rem;
       }
@@ -312,7 +319,8 @@
 
         .panel,
         .task-row,
-        .reminder-row {
+        .reminder-row,
+        .meeting-row {
           border-radius: 16px;
         }
 
@@ -330,7 +338,8 @@
         }
 
         .task-row,
-        .reminder-row {
+        .reminder-row,
+        .meeting-row {
           grid-template-columns: 1fr;
         }
 
@@ -446,7 +455,7 @@
           if (currentView === 'agenda') {
             itemList.innerHTML = '<div class="empty">No agenda items for today.</div>';
           } else {
-            itemList.innerHTML = '<div class="empty">No items yet. Create a task or reminder to get started.</div>';
+            itemList.innerHTML = '<div class="empty">No items yet. Create a task or reminder, or add a meeting via the API.</div>';
           }
           return;
         }
@@ -520,6 +529,25 @@
                 <p class="reminder-date">Due ${escapeHtml(formatDate(reminder.deadline))}</p>
                 <div class="item-meta">
                   <p class="reminder-date">Created ${escapeHtml(formatDate(reminder.createdAt))}</p>
+                </div>
+                <div class="task-controls"></div>
+              `;
+              itemList.appendChild(card);
+              return;
+            }
+
+            if (item.tag === 'meeting' && item.contents) {
+              const meeting = item.contents;
+              card.className = 'meeting-row';
+              card.innerHTML = `
+                <div class="meeting-main">
+                  <h3 class="meeting-title">${escapeHtml(meeting.title)}</h3>
+                  <div class="meeting-item-id">${escapeHtml(meeting.id)}</div>
+                  <span class="chip meeting">Meeting</span>
+                </div>
+                <p class="meeting-date">${escapeHtml(formatDate(meeting.startTime))} - ${escapeHtml(formatDate(meeting.endTime))}</p>
+                <div class="item-meta">
+                  <p class="meeting-date">Created ${escapeHtml(formatDate(meeting.createdAt))}</p>
                 </div>
                 <div class="task-controls"></div>
               `;
