@@ -50,16 +50,12 @@ curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
 
 -- GET /items
 -- GET /items/agenda
--- GET /tasks
--- GET /reminders
 -- POST /tasks
 -- POST /reminders
 -- PUT /tasks/:taskId/state
 data TaskAPI mode = TaskAPI
   { listItemsRoute :: mode :- "items" :> Get '[JSON] [ItemResponse]
   , listAgendaRoute :: mode :- "items" :> "agenda" :> Get '[JSON] [ItemResponse]
-  , listTasksRoute :: mode :- "tasks" :> Get '[JSON] [TaskResponse]
-  , listRemindersRoute :: mode :- "reminders" :> Get '[JSON] [ReminderResponse]
   , createTaskRoute
       :: mode :- "tasks" :> ReqBody '[JSON] CreateTaskRequest :> PostCreated '[JSON] TaskResponse
   , createReminderRoute
@@ -138,8 +134,6 @@ server =
   TaskAPI
     { listItemsRoute = listItemsHandler
     , listAgendaRoute = listAgendaHandler
-    , listTasksRoute = listTasksHandler
-    , listRemindersRoute = listRemindersHandler
     , createTaskRoute = createTaskHandler
     , createReminderRoute = createReminderHandler
     , updateTaskStateRoute = updateTaskStateHandler
@@ -154,12 +148,6 @@ listAgendaHandler = do
   items <- Logic.listItems
   agendaItems <- liftIO (Logic.agendaView items)
   pure (map toItemResponse agendaItems)
-
-listTasksHandler :: LogicM [TaskResponse]
-listTasksHandler = map toTaskResponse <$> Logic.listTasks
-
-listRemindersHandler :: LogicM [ReminderResponse]
-listRemindersHandler = map toReminderResponse <$> Logic.listReminders
 
 createTaskHandler :: CreateTaskRequest -> LogicM TaskResponse
 createTaskHandler CreateTaskRequest{title, notes} =

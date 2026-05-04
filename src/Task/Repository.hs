@@ -6,8 +6,6 @@ module Task.Repository (
   TaskState (..),
   initializeDatabase,
   listItems,
-  listReminders,
-  listTasks,
   findTask,
   insertReminder,
   insertTask,
@@ -120,21 +118,6 @@ listItems = do
   connection <- RepoM ask
   rows <- liftIO $ query_ connection "SELECT id, kind, doc FROM items ORDER BY id"
   liftIO $ mapM hydrateItemRow rows
-
-listTasks :: RepoM [Task]
-listTasks = do
-  connection <- RepoM ask
-  rows <-
-    liftIO $ query_ connection "SELECT id, kind, doc FROM items WHERE kind = 'task' ORDER BY id"
-  liftIO $ mapM hydrateTaskRow rows
-
-listReminders :: RepoM [Reminder]
-listReminders = do
-  connection <- RepoM ask
-  rows <-
-    liftIO $
-      query_ connection "SELECT id, kind, doc FROM items WHERE kind = 'reminder' ORDER BY id"
-  liftIO $ mapM hydrateReminderRow rows
 
 findTask :: ItemId -> RepoM (Maybe Task)
 findTask id = do

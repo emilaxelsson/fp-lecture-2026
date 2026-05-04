@@ -2,8 +2,6 @@ module Task.Logic (
   LogicM,
   runLogicM,
   listItems,
-  listReminders,
-  listTasks,
   createTask,
   createReminder,
   updateTaskState,
@@ -39,12 +37,6 @@ liftRepo action = LogicM $ do
 
 listItems :: LogicM [Item]
 listItems = liftRepo Repository.listItems
-
-listReminders :: LogicM [Reminder]
-listReminders = liftRepo Repository.listReminders
-
-listTasks :: LogicM [Task]
-listTasks = liftRepo Repository.listTasks
 
 createTask :: Text -> Maybe Text -> LogicM Task
 createTask rawTitle rawNotes = do
