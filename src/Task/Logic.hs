@@ -77,7 +77,7 @@ updateTaskState taskId nextState = do
 agendaView :: [Item] -> IO [Item]
 agendaView allItems = do
   reminders <- List.sortOn priority <$> filterM scheduledToday allItems
-  let tasks = List.sortOn priority $ filter markedDone allItems
+  let tasks = List.sortOn priority $ filter taskNotDone allItems
   return $ reminders ++ take (10 - length reminders) tasks
  where
   scheduledToday (TaskItem _) = return False
@@ -85,8 +85,8 @@ agendaView allItems = do
     now <- getCurrentTime
     return $ utctDay deadline == utctDay now
 
-  markedDone (ReminderItem _) = False
-  markedDone (TaskItem (Task{state})) = state /= Done
+  taskNotDone (ReminderItem _) = False
+  taskNotDone (TaskItem (Task{state})) = state /= Done
 
   priority :: Item -> Either Int UTCTime
   priority (TaskItem (Task{state})) = Left $ case state of
