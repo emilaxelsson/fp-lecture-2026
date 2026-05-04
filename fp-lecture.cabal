@@ -8,8 +8,6 @@ name:           fp-lecture
 version:        0.1.0.0
 license:        BSD-3-Clause
 build-type:     Simple
-extra-source-files:
-    data/seed-v1.json
 
 library
   exposed-modules:

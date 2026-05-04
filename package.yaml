@@ -2,9 +2,6 @@ name: fp-lecture
 version: 0.1.0.0
 license: BSD-3-Clause
 
-extra-source-files:
-  - data/seed-v1.json
-
 dependencies:
   - base >= 4.14 && < 5
   - aeson
