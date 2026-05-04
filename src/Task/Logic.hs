@@ -4,6 +4,7 @@ module Task.Logic (
   listItems,
   createTask,
   createReminder,
+  createMeeting,
   updateTaskState,
   agendaView,
   throwDomainError,
@@ -67,6 +68,21 @@ createReminder rawTitle reminderDeadline = do
         , createdAt = createdAt
         }
 
+createMeeting :: Text -> UTCTime -> UTCTime -> LogicM Meeting
+createMeeting rawTitle startTime endTime = do
+  validatedTitle <- either throwDomainError pure (mkItemTitle "Meeting" rawTitle)
+  createdAt <- liftIO getCurrentTime
+  newUuid <- liftIO UUID.nextRandom
+  liftRepo $
+    Repository.insertMeeting
+      Meeting
+        { id = ItemId newUuid
+        , title = validatedTitle
+        , startTime = startTime
+        , endTime = endTime
+        , createdAt = createdAt
+        }
+
 updateTaskState :: ItemId -> TaskState -> LogicM Task
 updateTaskState taskId nextState = do
   liftRepo (Repository.updateTaskState taskId nextState) >>= \case
@@ -84,8 +100,12 @@ agendaView allItems = do
   scheduledToday (ReminderItem (Reminder{deadline})) = do
     now <- getCurrentTime
     return $ utctDay deadline == utctDay now
+  scheduledToday (MeetingItem (Meeting{startTime})) = do
+    now <- getCurrentTime
+    return $ utctDay startTime == utctDay now
 
   taskNotDone (ReminderItem _) = False
+  taskNotDone (MeetingItem _) = False
   taskNotDone (TaskItem (Task{state})) = state /= Done
 
   priority :: Item -> Either Int UTCTime
@@ -94,6 +114,7 @@ agendaView allItems = do
     Todo -> 2
     Done -> 3
   priority (ReminderItem (Reminder{deadline})) = Right deadline
+  priority (MeetingItem (Meeting{startTime})) = Right startTime
 
 -- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. This is
 -- a bit like cheating, because `LogicM` should ideally not know about `ServerError`s, but

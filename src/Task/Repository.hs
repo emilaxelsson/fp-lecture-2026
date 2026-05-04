@@ -7,6 +7,7 @@ module Task.Repository (
   initializeDatabase,
   listItems,
   findTask,
+  insertMeeting,
   insertReminder,
   insertTask,
   updateTaskState,
@@ -39,7 +40,7 @@ import Database.SQLite.Simple.FromField (
 import GHC.Generics (Generic)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..), encodeAsText)
-import Task.Logic.Types (Item (..), ItemId, Reminder (..), Task (..))
+import Task.Logic.Types (Item (..), ItemId, Meeting (..), Reminder (..), Task (..))
 import Task.Logic.Types qualified as Logic
 import Utils (asText)
 
@@ -83,9 +84,19 @@ data ReminderDocument = ReminderDocument
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedFields "" ReminderDocument)
 
+data MeetingDocument = MeetingDocument
+  { title :: Text
+  , startTime :: UTCTime
+  , endTime :: UTCTime
+  , createdAt :: UTCTime
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" MeetingDocument)
+
 data ItemKind
   = TaskKind
   | ReminderKind
+  | MeetingKind
   deriving stock (Eq, Show)
 
 data ItemRow = ItemRow
@@ -100,6 +111,7 @@ instance FromField ItemKind where
     case kindText :: Text of
       "task" -> pure TaskKind
       "reminder" -> pure ReminderKind
+      "meeting" -> pure MeetingKind
       unknownKind -> returnError ConversionFailed f $ "Unknown item kind: " <> show unknownKind
 
 instance FromRow ItemRow where
@@ -153,6 +165,18 @@ insertReminder reminder@Reminder{id} = do
       , encodeAsText $ toStoredReminderDocument reminder
       )
     pure reminder
+
+insertMeeting :: Meeting -> RepoM Meeting
+insertMeeting meeting@Meeting{id = persistedMeetingId} = do
+  connection <- RepoM ask
+  liftIO $ do
+    execute
+      connection
+      "INSERT INTO items (id, kind, doc) VALUES (?, 'meeting', ?)"
+      ( asText persistedMeetingId
+      , encodeAsText $ toStoredMeetingDocument meeting
+      )
+    pure meeting
 
 updateTaskState :: ItemId -> Logic.TaskState -> RepoM (Maybe Task)
 updateTaskState id nextState = do
@@ -230,11 +254,38 @@ fromStoredReminderDocument
       , createdAt
       }
 
+toStoredMeetingDocument :: Meeting -> MeetingDocument
+toStoredMeetingDocument Meeting{title, startTime, endTime, createdAt} =
+  MeetingDocument
+    { title = asText title
+    , startTime
+    , endTime
+    , createdAt
+    }
+
+fromStoredMeetingDocument :: ItemId -> MeetingDocument -> Meeting
+fromStoredMeetingDocument
+  id
+  MeetingDocument
+    { title
+    , startTime
+    , endTime
+    , createdAt
+    } =
+    Logic.Meeting
+      { id
+      , title = Logic.ItemTitle title
+      , startTime
+      , endTime
+      , createdAt
+      }
+
 hydrateItemRow :: ItemRow -> IO Item
 hydrateItemRow row@ItemRow{kind} =
   case kind of
     TaskKind -> TaskItem <$> hydrateTaskRow row
     ReminderKind -> ReminderItem <$> hydrateReminderRow row
+    MeetingKind -> MeetingItem <$> hydrateMeetingRow row
 
 hydrateTaskRow :: ItemRow -> IO Task
 hydrateTaskRow row@ItemRow{id} =
@@ -248,6 +299,12 @@ hydrateReminderRow row@ItemRow{id} =
     Left domainError -> throwIO domainError
     Right id' -> fromStoredReminderDocument id' <$> decodeReminderRowDocument row
 
+hydrateMeetingRow :: ItemRow -> IO Meeting
+hydrateMeetingRow row@ItemRow{id} =
+  case Logic.parseItemId id of
+    Left domainError -> throwIO domainError
+    Right id' -> fromStoredMeetingDocument id' <$> decodeMeetingRowDocument row
+
 decodeTaskRowDocument :: ItemRow -> IO TaskDocument
 decodeTaskRowDocument ItemRow{document} =
   case eitherDecodeStrict' $ Text.encodeUtf8 document of
@@ -260,6 +317,13 @@ decodeReminderRowDocument ItemRow{document} =
   case eitherDecodeStrict' $ Text.encodeUtf8 document of
     Left decodeError ->
       throwIO $ userError $ "Could not decode reminder document: " <> decodeError
+    Right doc -> pure doc
+
+decodeMeetingRowDocument :: ItemRow -> IO MeetingDocument
+decodeMeetingRowDocument ItemRow{document} =
+  case eitherDecodeStrict' $ Text.encodeUtf8 document of
+    Left decodeError ->
+      throwIO $ userError $ "Could not decode meeting document: " <> decodeError
     Right doc -> pure doc
 
 toStoredTaskState :: Logic.TaskState -> TaskState

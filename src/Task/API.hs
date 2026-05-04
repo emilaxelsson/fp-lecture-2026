@@ -41,6 +41,11 @@ curl -s -X POST localhost:8080/reminders \
   -H "Content-Type: application/json" \
   -d '{"title": "Send status update", "deadline": "2026-05-20T10:00:00Z"}'
 
+# Create meeting
+curl -s -X POST localhost:8080/meetings \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Team sync", "startTime": "2026-05-21T09:00:00Z", "endTime": "2026-05-21T10:00:00Z"}'
+
 # Update task state
 curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
   -H "Content-Type: application/json" \
@@ -52,6 +57,7 @@ curl -s -X PUT localhost:8080/tasks/f0550825-2eb1-4024-b31d-1569596ca782/state \
 -- GET /items/agenda
 -- POST /tasks
 -- POST /reminders
+-- POST /meetings
 -- PUT /tasks/:taskId/state
 data TaskAPI mode = TaskAPI
   { listItemsRoute :: mode :- "items" :> Get '[JSON] [ItemResponse]
@@ -63,6 +69,11 @@ data TaskAPI mode = TaskAPI
         :- "reminders"
           :> ReqBody '[JSON] CreateReminderRequest
           :> PostCreated '[JSON] ReminderResponse
+  , createMeetingRoute
+      :: mode
+        :- "meetings"
+          :> ReqBody '[JSON] CreateMeetingRequest
+          :> PostCreated '[JSON] MeetingResponse
   , updateTaskStateRoute
       :: mode
         :- "tasks"
@@ -90,6 +101,14 @@ data CreateReminderRequest = CreateReminderRequest
   }
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedFields "" CreateReminderRequest)
+
+data CreateMeetingRequest = CreateMeetingRequest
+  { title :: Text
+  , startTime :: UTCTime
+  , endTime :: UTCTime
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" CreateMeetingRequest)
 
 data TaskStateDto
   = Todo
@@ -123,9 +142,20 @@ data ReminderResponse = ReminderResponse
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedFields "" ReminderResponse)
 
+data MeetingResponse = MeetingResponse
+  { id :: Text
+  , title :: Text
+  , startTime :: UTCTime
+  , endTime :: UTCTime
+  , createdAt :: UTCTime
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON, ToJSON) via (PrefixedFields "" MeetingResponse)
+
 data ItemResponse
   = ItemTask TaskResponse
   | ItemReminder ReminderResponse
+  | ItemMeeting MeetingResponse
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON, ToJSON) via (PrefixedConstructorsKebab "Item" ItemResponse)
 
@@ -136,6 +166,7 @@ server =
     , listAgendaRoute = listAgendaHandler
     , createTaskRoute = createTaskHandler
     , createReminderRoute = createReminderHandler
+    , createMeetingRoute = createMeetingHandler
     , updateTaskStateRoute = updateTaskStateHandler
     , frontendRoute = serveDirectoryWebApp "static"
     }
@@ -157,6 +188,10 @@ createReminderHandler :: CreateReminderRequest -> LogicM ReminderResponse
 createReminderHandler CreateReminderRequest{title, deadline} =
   toReminderResponse <$> Logic.createReminder title deadline
 
+createMeetingHandler :: CreateMeetingRequest -> LogicM MeetingResponse
+createMeetingHandler CreateMeetingRequest{title, startTime, endTime} =
+  toMeetingResponse <$> Logic.createMeeting title startTime endTime
+
 updateTaskStateHandler :: Text -> UpdateTaskStateRequest -> LogicM TaskResponse
 updateTaskStateHandler rawTaskId UpdateTaskStateRequest{state} =
   case parseItemId rawTaskId of
@@ -170,6 +205,7 @@ updateTaskStateHandler rawTaskId UpdateTaskStateRequest{state} =
 toItemResponse :: Logic.Item -> ItemResponse
 toItemResponse (TaskItem task) = ItemTask (toTaskResponse task)
 toItemResponse (ReminderItem reminder) = ItemReminder (toReminderResponse reminder)
+toItemResponse (MeetingItem meeting) = ItemMeeting (toMeetingResponse meeting)
 
 toTaskResponse :: Logic.Task -> TaskResponse
 toTaskResponse Task{id, title, notes, state, createdAt} =
@@ -187,6 +223,16 @@ toReminderResponse Reminder{id, title, deadline, createdAt} =
     { id = asText id
     , title = asText title
     , deadline = deadline
+    , createdAt = createdAt
+    }
+
+toMeetingResponse :: Logic.Meeting -> MeetingResponse
+toMeetingResponse Logic.Meeting{id, title, startTime, endTime, createdAt} =
+  MeetingResponse
+    { id = asText id
+    , title = asText title
+    , startTime = startTime
+    , endTime = endTime
     , createdAt = createdAt
     }
 

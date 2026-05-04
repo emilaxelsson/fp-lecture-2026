@@ -1,5 +1,6 @@
 module Task.Logic.Types (
   Item (..),
+  Meeting (..),
   Reminder (..),
   Task (..),
   ItemTitle (..),
@@ -56,9 +57,19 @@ data Reminder = Reminder
   }
   deriving stock (Eq, Show)
 
+data Meeting = Meeting
+  { id :: ItemId
+  , title :: ItemTitle
+  , startTime :: UTCTime
+  , endTime :: UTCTime
+  , createdAt :: UTCTime
+  }
+  deriving stock (Eq, Show)
+
 data Item
   = TaskItem Task
   | ReminderItem Reminder
+  | MeetingItem Meeting
   deriving stock (Eq, Show)
 
 data DomainError
