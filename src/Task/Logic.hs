@@ -1,4 +1,4 @@
-module Lecture.Task.Logic (
+module Task.Logic (
   LogicM,
   runLogicM,
   listItems,
@@ -25,9 +25,9 @@ import Database.SQLite.Simple (Connection)
 import Servant (Handler, ServerError, err400, errBody)
 
 import Control.Monad (filterM)
-import Lecture.Task.Logic.Types
-import Lecture.Task.Repository (RepoM, runRepoM)
-import Lecture.Task.Repository qualified as Repository
+import Task.Logic.Types
+import Task.Repository (RepoM, runRepoM)
+import Task.Repository qualified as Repository
 
 newtype LogicM a = LogicM {runLogicM :: ReaderT Connection Handler a}
   deriving newtype (Applicative, Functor, Monad, MonadError ServerError, MonadIO)
@@ -97,7 +97,7 @@ agendaView allItems = do
   markedDone (TaskItem (Task{state})) = state /= Done
 
   priority :: Item -> Either Int UTCTime
-  priority (TaskItem (Task {state})) = Left $ case state of
+  priority (TaskItem (Task{state})) = Left $ case state of
     InProgress -> 1
     Todo -> 2
     Done -> 3

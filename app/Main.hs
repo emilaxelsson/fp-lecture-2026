@@ -6,9 +6,9 @@ import Database.SQLite.Simple (open, setTrace)
 import Network.Wai.Handler.Warp (run)
 import Servant.Server.Generic (genericServeT)
 
-import Lecture.Task.API (server)
-import Lecture.Task.Logic (runLogicM)
-import Lecture.Task.Repository (initializeDatabase, runRepoM)
+import Task.API (server)
+import Task.Logic (runLogicM)
+import Task.Repository (initializeDatabase, runRepoM)
 
 main :: IO ()
 main = do

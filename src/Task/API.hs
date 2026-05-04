@@ -1,4 +1,4 @@
-module Lecture.Task.API (
+module Task.API (
   server,
   taskApi,
 ) where
@@ -14,10 +14,10 @@ import Servant
 import Servant.Server.Generic (AsServerT)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..))
-import Lecture.Task.Logic (LogicM, throwDomainError)
-import Lecture.Task.Logic qualified as Logic
-import Lecture.Task.Logic.Types (Item (..), Reminder (..), Task (..), parseItemId)
-import Lecture.Task.Logic.Types qualified as Logic
+import Task.Logic (LogicM, throwDomainError)
+import Task.Logic qualified as Logic
+import Task.Logic.Types (Item (..), Reminder (..), Task (..), parseItemId)
+import Task.Logic.Types qualified as Logic
 import Utils (asText)
 
 {-

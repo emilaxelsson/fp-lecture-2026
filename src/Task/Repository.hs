@@ -1,6 +1,6 @@
 {-# OPTIONS_GHC -Wno-ambiguous-fields #-}
 
-module Lecture.Task.Repository (
+module Task.Repository (
   RepoM,
   runRepoM,
   TaskState (..),
@@ -41,8 +41,8 @@ import Database.SQLite.Simple.FromField (
 import GHC.Generics (Generic)
 
 import JsonUtils (PrefixedConstructorsKebab (..), PrefixedFields (..), encodeAsText)
-import Lecture.Task.Logic.Types (Item (..), ItemId, Reminder (..), Task (..))
-import Lecture.Task.Logic.Types qualified as Logic
+import Task.Logic.Types (Item (..), ItemId, Reminder (..), Task (..))
+import Task.Logic.Types qualified as Logic
 import Utils (asText)
 
 {-

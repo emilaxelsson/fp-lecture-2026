@@ -1,4 +1,4 @@
-module Lecture.Task.Logic.Types (
+module Task.Logic.Types (
   Item (..),
   Reminder (..),
   Task (..),

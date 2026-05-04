@@ -12,10 +12,10 @@ build-type:     Simple
 library
   exposed-modules:
       JsonUtils
-      Lecture.Task.API
-      Lecture.Task.Logic
-      Lecture.Task.Logic.Types
-      Lecture.Task.Repository
+      Task.API
+      Task.Logic
+      Task.Logic.Types
+      Task.Repository
       Utils
   other-modules:
       Paths_fp_lecture
