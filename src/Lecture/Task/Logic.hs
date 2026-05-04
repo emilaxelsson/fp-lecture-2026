@@ -81,22 +81,27 @@ updateTaskState taskId nextState = do
     Nothing -> throwDomainError $ InvalidTaskId "Task not found"
     Just task -> pure task
 
+-- | Extract current agenda: items relevant for today, sorted by priority
 agendaView :: [Item] -> IO [Item]
-agendaView items = do
-  reminders <- List.sortOn deadline <$> filterM isDueReminder items
-  let tasks = filter isNotDoneTask items
-  return $ take 10 $ reminders ++ tasks
+agendaView allItems = do
+  reminders <- List.sortOn priority <$> filterM scheduledToday allItems
+  let tasks = List.sortOn priority $ filter markedDone allItems
+  return $ reminders ++ take (10 - length reminders) tasks
  where
-  isDueReminder (TaskItem _) = return False
-  isDueReminder (ReminderItem (Reminder{deadline = dl})) = do
+  scheduledToday (TaskItem _) = return False
+  scheduledToday (ReminderItem (Reminder{deadline})) = do
     now <- getCurrentTime
-    return $ utctDay dl == utctDay now
+    return $ utctDay deadline == utctDay now
 
-  isNotDoneTask (ReminderItem _) = False
-  isNotDoneTask (TaskItem (Task{state})) = state /= Done
+  markedDone (ReminderItem _) = False
+  markedDone (TaskItem (Task{state})) = state /= Done
 
-  deadline (TaskItem _) = Nothing
-  deadline (ReminderItem (Reminder{deadline = dl})) = Just dl
+  priority :: Item -> Either Int UTCTime
+  priority (TaskItem (Task {state})) = Left $ case state of
+    InProgress -> 1
+    Todo -> 2
+    Done -> 3
+  priority (ReminderItem (Reminder{deadline})) = Right deadline
 
 -- Throw a `DomainError` in a monad that has a `MonadError ServerError` instance. This is
 -- a bit like cheating, because `LogicM` should ideally not know about `ServerError`s, but
